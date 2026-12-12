@@ -152,6 +152,7 @@ test('the card value follows added hours until hours are reported', () => {
 });
 
 // ---- hours reported: asked when an hourly task is submitted
+const SUBMIT = '2026-11-20T15:00:00.000Z'; // the test clock day, local time 12:00
 const hourlyTask = (extra = {}) => paid({ tasks: [task('a', { typeId: 't3', reward: R(0, 20) })], entries: [E('a', TODAY, 0, 3 * H)], ...extra });
 const submitBtn = key => cardOf(key).querySelector('[data-act=stamp][data-kind=submitted]');
 const confirmStamp = () => $('fStamp').requestSubmit();
@@ -215,20 +216,34 @@ test('the week summary shows only time reported, time worked and total value', (
   ok(!/Submitted|Reviewed/.test(side.textContent));
 });
 test('the week summary adds up the hours and the value', () => {
-  paid({ tasks: [task('a', { typeId: 't3', reward: R(50, 20), reportedSecs: 2 * H }), task('b', { typeId: 't3', reward: R(10, 0) })], entries: [E('a', TODAY, 0, 3 * H), E('b', TODAY, 0, H)] });
+  paid({ tasks: [task('a', { typeId: 't3', reward: R(50, 20), reportedSecs: 2 * H, submittedAt: SUBMIT }), task('b', { typeId: 't3', reward: R(10, 0), submittedAt: SUBMIT })], entries: [E('a', TODAY, 0, 3 * H), E('b', TODAY, 0, H)] });
   const w = weekCard(0); eq(metric(w, 'rep'), '2.00 h'); eq(metric(w, 'tot'), '4.00 h'); eq(metric(w, 'val'), '100.00');
 });
 test('time reported follows the total hours for an hourly task that has none reported', () => {
-  hourlyTask(); eq(metric(weekCard(0), 'rep'), '3.00 h'); eq(metric(weekCard(0), 'val'), '60.00');
+  hourlyTask({ tasks: [task('a', { typeId: 't3', reward: R(0, 20), submittedAt: SUBMIT })] }); eq(metric(weekCard(0), 'rep'), '3.00 h'); eq(metric(weekCard(0), 'val'), '60.00');
 });
 test('time reported ignores tasks without an hourly reward', () => {
-  paid({ tasks: [task('a', { typeId: 't3', reward: R(50, 0) })], entries: [E('a', TODAY, 0, 3 * H)] }); eq(metric(weekCard(0), 'rep'), '0.00 h'); eq(metric(weekCard(0), 'val'), '50.00');
+  paid({ tasks: [task('a', { typeId: 't3', reward: R(50, 0), submittedAt: SUBMIT })], entries: [E('a', TODAY, 0, 3 * H)] }); eq(metric(weekCard(0), 'rep'), '0.00 h'); eq(metric(weekCard(0), 'val'), '50.00');
 });
-test('time worked counts by entry date; reported hours and value sit in the week of the last entry', () => {
-  paid({ tasks: [task('a', { typeId: 't3', reward: R(0, 10) })], entries: [E('a', '2026-11-10', 0, 2 * H), E('a', TODAY, 0, H)] });
+test('time worked counts by entry date; reported hours and value sit in the week of the submit date', () => {
+  paid({ tasks: [task('a', { typeId: 't3', reward: R(0, 10), submittedAt: SUBMIT })], entries: [E('a', '2026-11-10', 0, 2 * H), E('a', TODAY, 0, H)] });
   const [latest, earlier] = [weekCard(0), weekCard(1)];
   eq(metric(latest, 'tot'), '1.00 h'); eq(metric(earlier, 'tot'), '2.00 h');
   eq(metric(latest, 'rep'), '3.00 h'); eq(metric(latest, 'val'), '30.00'); eq(metric(earlier, 'rep'), '0.00 h'); eq(metric(earlier, 'val'), '0.00');
+});
+test('a task that is not submitted adds no value and no reported hours to any week', () => {
+  paid({ tasks: [task('a', { typeId: 't3', reward: R(50, 20) })], entries: [E('a', TODAY, 0, 3 * H)] });
+  const w = weekCard(0); eq(metric(w, 'tot'), '3.00 h'); eq(metric(w, 'rep'), '0.00 h'); eq(metric(w, 'val'), '0.00');
+});
+test('the value lands in the week of the submit date, even when the last entry is older', () => {
+  paid({ tasks: [task('a', { typeId: 't3', reward: R(50, 0), submittedAt: SUBMIT })], entries: [E('a', '2026-11-10', 0, 2 * H)] });
+  const [submitWeek, workWeek] = [weekCard(0), weekCard(1)];
+  eq(metric(submitWeek, 'val'), '50.00'); eq(metric(submitWeek, 'tot'), '0.00 h'); eq(metric(workWeek, 'val'), '0.00'); eq(metric(workWeek, 'tot'), '2.00 h');
+});
+test('submitting a task through the dialog adds its value to the week', () => {
+  hourlyTask(); eq(metric(weekCard(0), 'val'), '0.00');
+  click('[data-act=stamp][data-kind=submitted][data-task=a]'); confirmStamp();
+  ok(state.tasks[0].submittedAt, 'submitted'); eq(metric(weekCard(0), 'val'), '60.00');
 });
 test('the slim week column shows the same three figures', () => {
   hourlyTask(); sideCollapsed = true; render(); const w = side.querySelector('.week.mini');

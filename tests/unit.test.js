@@ -83,6 +83,10 @@ test('clean keeps the compute flag only when it is true', () => {
   const s = clean({ types: [{ id: 'a', name: 'A', max: 1, compute: true }, { id: 'b', name: 'B', max: 1, compute: 'yes' }, { id: 'c', name: 'C', max: 1 }] });
   eq(s.types.map(t => t.compute), [true, false, false]);
 });
+test('clean keeps a type with no max as null and still drops an invalid one', () => {
+  const s = clean({ types: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', max: null }, { id: 'c', name: 'C', max: '' }, { id: 'd', name: 'D', max: 0 }, { id: 'e', name: 'E', max: 2 }] });
+  eq(s.types.map(t => [t.id, t.max]), [['a', null], ['b', null], ['c', null], ['e', 2]]);
+});
 test('clean drops duplicate tasks and falls back to the first type', () => {
   const s = clean({ types: [T1, T2], tasks: [task('a', { typeId: 't2' }), task('a'), task('b', { typeId: 'gone' })] });
   eq(s.tasks.map(t => t.key), ['a', 'b']); eq(s.tasks[1].typeId, 't1');

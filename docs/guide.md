@@ -33,7 +33,7 @@ A **task** has a name, an optional ID and an **activity type**. Create tasks fro
 
 An **activity type** groups similar work. It sets:
 
-- the **maximum hours** a task of this type should take,
+- the **maximum hours** a task of this type should take. This is optional: leave it empty for no limit,
 - whether **flat time** is allowed,
 - an optional **reward** (see [Rewards and value](#rewards-and-value)).
 
@@ -47,15 +47,15 @@ Weeks run from Monday to Sunday and follow the date of each entry, in your local
 | --- | --- |
 | **Time worked** | All hours entered with a date in that week. |
 | **Time reported** | The hours reported by tasks that have an hourly reward. It is the total hours until you report a different number. |
-| **Total value** | The summed value of the tasks that sit under that week. |
+| **Total value** | The summed value of the tasks submitted in that week. |
 
-Time reported and total value are counted in the week of a task's last entry, which is where its card is shown. Time worked is counted by the date of each entry.
+Time reported and total value are added only when a task is **submitted**, and they count in the week of the submit date. A task that is not submitted adds nothing to either. Time worked is counted by the date of each entry.
 
 The arrow at the top of the column collapses it to a slim view.
 
 ## Limits
 
-Each card shows a progress bar against its activity type's maximum.
+Each card shows a progress bar against its activity type's maximum. A type with no maximum has no limit: its cards show no bar and never warn.
 
 - Up to 5/6 of the maximum the card is normal (for a 6 h limit, up to 5 h).
 - From 5/6 it turns amber with a **near limit** label.

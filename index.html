@@ -495,9 +495,9 @@ function parseLegacy(text) {
 function clean(obj) {
   const tasks = [], entries = [], ids = new Set(), types = [], typeIds = new Set();
   (obj && Array.isArray(obj.types) ? obj.types : []).forEach(ty => {
-    const max = ty ? Number(ty.max) : NaN;
+    const max = ty && ty.max !== null && ty.max !== undefined && ty.max !== '' ? Number(ty.max) : null; // null = no limit
     if (!ty || typeof ty.id !== 'string' || !ty.id || typeIds.has(ty.id)) return;
-    if (typeof ty.name !== 'string' || !ty.name.trim() || !Number.isFinite(max) || max <= 0) return;
+    if (typeof ty.name !== 'string' || !ty.name.trim() || max !== null && (!Number.isFinite(max) || max <= 0)) return;
     typeIds.add(ty.id); types.push({ id: ty.id, name: ty.name.trim(), max, compute: ty.compute === true, completion: num(ty.completion), hourly: cleanTiers(ty.hourly) });
   });
   if (!types.length) types.push({ id: uid(), name: 'Standard', max: 6, compute: false, completion: 0, hourly: [] });
@@ -653,7 +653,7 @@ function render() {
   entries.forEach((e, i) => byTask.get(e.taskId)?.push({ ...e, order: i }));
   const total = entries.reduce((s, e) => s + (e.end - e.start), 0);
 
-  // per week: hours worked (by entry date); hours of tasks submitted / reviewed (by the date of that stamp, so a week with no work can still show a review)
+  // per week: hours worked (by entry date); reported hours and value (by submit date)
   const weeks = new Map();
   const weekAt = w => {
     if (!weeks.has(w.key)) weeks.set(w.key, { ...w, secs: 0, rep: 0, val: 0, n: 0 });
@@ -665,13 +665,12 @@ function render() {
     const x = weekAt(w);
     x.secs += e.end - e.start; x.n++;
   });
-  // reported hours and value belong to the week of the task's last entry, where its card sits; worked time stays by entry date
+  // reported hours and value are added only once a task is submitted, to the week of the submit date; worked time stays by entry date
   tasks.forEach(t => {
-    const items = byTask.get(t.key);
-    const last = items.reduce((a, e) => (!a || stampOf(e) > stampOf(a) || (stampOf(e) === stampOf(a) && e.order > a.order) ? e : a), null);
-    const w = last && weekOf(last.date);
+    if (!t.submittedAt) return;
+    const d = new Date(t.submittedAt), w = isNaN(d) ? null : weekOf(isoDay(d));
     if (!w) return;
-    const secs = items.reduce((sum, e) => sum + (e.end - e.start), 0), x = weekAt(w);
+    const secs = byTask.get(t.key).reduce((sum, e) => sum + (e.end - e.start), 0), x = weekAt(w);
     x.val += taskValue(t, secs).total;
     if (hasHourly(t)) x.rep += t.reportedSecs !== null ? t.reportedSecs : secs;
   });
@@ -692,7 +691,7 @@ function render() {
         </div>
       </div>` : `
       <div class="week card wk" style="--h:${w.hue}">
-        <div class="wtop">${badge(w)}<span class="m">${w.n} entr${w.n > 1 ? 'ies' : 'y'}</span></div>
+        <div class="wtop">${badge(w)}<span class="m">${w.n} entr${w.n === 1 ? 'y' : 'ies'}</span></div>
         <div class="metrics">
           <div class="met rep">${ICON.reported}<span class="lab">Time reported</span><b class="${w.rep ? '' : 'zero'}">${hrs(w.rep)} h</b></div>
           <div class="met tot">${ICON.total}<span class="lab">Time worked</span><b class="${w.secs ? '' : 'zero'}">${hrs(w.secs)} h</b></div>
@@ -719,8 +718,8 @@ function render() {
   const cards = new Map();
   groups.forEach(({ t, items, last }) => {
     const secs = items.reduce((s, e) => s + (e.end - e.start), 0);
-    const type = typeOf(t), limit = type.max * 3600;
-    const level = secs > limit ? 'over' : secs >= limit * NEAR_RATIO ? 'warn' : '';
+    const type = typeOf(t), limited = type.max !== null, limit = limited ? type.max * 3600 : Infinity;
+    const level = !limited ? '' : secs > limit ? 'over' : secs >= limit * NEAR_RATIO ? 'warn' : '';
     const left = limit - secs;
     const status = level === 'over' ? `Over the ${fmtH(type.max)} limit by ${hrs(-left)} h (${fmt(-left)})`
       : level === 'warn' ? `Near the ${fmtH(type.max)} limit: ${hrs(left)} h (${fmt(left)}) left` : '';
@@ -747,11 +746,11 @@ function render() {
       <button class="dots" data-act="menu" data-task="${id}" title="More" aria-label="More actions">⋯</button>
       <span class="sub">${lastDay ? `<span>Last entry ${showDay(last.date)} · ${DAY_NAMES[lastDay.getDay()].slice(0, 3)}</span>` : '<span>No entries yet</span>'}
         <span class="right">${valHtml}${items.length ? `<span>${items.length} entr${items.length === 1 ? 'y' : 'ies'}</span>` : ''}</span></span>
-      <span class="scale" title="${hrs(secs)} h of ${fmtH(type.max)} limit${flatSecs ? ` (${hrs(secs - flatSecs)} h clock time + ${hrs(flatSecs)} h flat)` : ''}">
+      ${limited ? `<span class="scale" title="${hrs(secs)} h of ${fmtH(type.max)} limit${flatSecs ? ` (${hrs(secs - flatSecs)} h clock time + ${hrs(flatSecs)} h flat)` : ''}">
         <span class="bar2">${barHtml}</span>
         <span class="mk warn"></span><span class="mk end"></span>
         <span class="lbl"><span>0</span><em>${fmtH(type.max * NEAR_RATIO)}</em><b>${fmtH(type.max)}</b></span>
-      </span>
+      </span>` : ''}
       <span class="stamps">${stampHtml(t, 'submitted', 'Submit')}${stampHtml(t, 'reviewed', 'Review')}</span>
     </summary>
       ${sorted.length ? `<table>${sorted.map(e => {
@@ -1098,12 +1097,12 @@ function renderDrawer() {
   state.tasks.forEach(t => used.set(typeOf(t).id, used.get(typeOf(t).id) + 1));
   const ty = typeForm && typeForm.type;
   drawer.innerHTML = `<div class="dh"><h2>Activity types</h2><button class="x" data-act="close-drawer" title="Close" aria-label="Close">×</button></div>
-    <p class="dsub">Each task picks one type. The max sets the hour limit of its tasks.</p>
+    <p class="dsub">Each task picks one type. The max hours are optional: leave them empty for no limit.</p>
     <div class="dbody">
       ${typeForm ? `<form id="fType" novalidate><h3>${ty ? 'Edit activity type' : 'New activity type'}</h3>
         <div class="two">
           <label>Name<input id="yName" placeholder="Development" autocomplete="off" value="${ty ? esc(ty.name) : ''}"></label>
-          <label>Max hours per task<input id="yMax" type="number" step="any" min="0" placeholder="6" autocomplete="off" value="${ty ? esc(ty.max) : ''}"></label>
+          <label>Max hours per task (optional)<input id="yMax" type="number" step="any" min="0" placeholder="No limit" autocomplete="off" value="${ty && ty.max !== null ? esc(ty.max) : ''}"></label>
         </div>
         ${rewardFields('y', ty ? rewardOf(ty) : { completion: 0, hourly: [] })}
         <label class="chk"><input type="checkbox" id="yCompute" ${ty && ty.compute ? 'checked' : ''}><span>Allow compute time<small>Tasks of this type can also take a flat amount of hours and minutes, with no start or end.</small></span></label>
@@ -1111,7 +1110,7 @@ function renderDrawer() {
         <div class="btns"><button type="button" class="btn" data-act="cancel-type">Cancel</button><button type="submit" class="btn primary">Save</button></div>
       </form>` : ''}
       <ul class="tl">${state.types.map((x, i, all) => `<li><span class="tn">${esc(x.name)}${i === 0 ? ' <span class="pill mute">default</span>' : ''}${x.compute ? ' <span class="pill" title="Allows flat compute time">compute</span>' : ''}</span>
-        <span class="tmx">max ${fmtH(x.max)} · ${used.get(x.id)} task${used.get(x.id) === 1 ? '' : 's'}</span>${rewardText(x) ? `<span class="trw">${esc(rewardText(x))}</span>` : ''}
+        <span class="tmx">${x.max === null ? 'no limit' : `max ${fmtH(x.max)}`} · ${used.get(x.id)} task${used.get(x.id) === 1 ? '' : 's'}</span>${rewardText(x) ? `<span class="trw">${esc(rewardText(x))}</span>` : ''}
         <span class="ta"><button class="x mv" data-act="move-up" data-type="${esc(x.id)}" title="Move up" aria-label="Move ${esc(x.name)} up" ${i === 0 ? 'disabled' : ''}>↑</button><button class="x mv" data-act="move-down" data-type="${esc(x.id)}" title="Move down" aria-label="Move ${esc(x.name)} down" ${i === all.length - 1 ? 'disabled' : ''}>↓</button><button class="x ed" data-act="edit-type" data-type="${esc(x.id)}" title="Edit" aria-label="Edit ${esc(x.name)}">✎</button><button class="x" data-act="del-type" data-type="${esc(x.id)}" title="Delete" aria-label="Delete ${esc(x.name)}">×</button></span></li>`).join('')}</ul>
     </div>
     <div class="foot"><button class="btn primary" data-act="add-type">+ Add activity type</button></div>`;
@@ -1165,10 +1164,10 @@ drawer.addEventListener('click', ev => {
 drawer.addEventListener('submit', ev => {
   ev.preventDefault();
   const editing = typeForm && typeForm.type;
-  const name = $('yName').value.trim(), max = Number($('yMax').value);
+  const name = $('yName').value.trim(), maxText = $('yMax').value.trim(), max = maxText ? Number(maxText) : null;
   const fail = m => { $('yErr').textContent = m; };
   if (!name) return fail('A name is required.');
-  if (!$('yMax').value.trim() || !Number.isFinite(max) || max <= 0) return fail('Max must be a number of hours above 0.');
+  if (max !== null && (!Number.isFinite(max) || max <= 0)) return fail('Max must be a number of hours above 0, or empty for no limit.');
   if (state.types.some(x => x !== editing && x.name.toLowerCase() === name.toLowerCase())) return fail('A type with this name already exists.');
   const compute = $('yCompute').checked;
   const reward = readReward('y');
@@ -1179,7 +1178,7 @@ drawer.addEventListener('submit', ev => {
   persist(); render();
 });
 const fillTypes = (sel, id) => {
-  sel.innerHTML = state.types.map(ty => `<option value="${esc(ty.id)}">${esc(ty.name)} · max ${fmtH(ty.max)}</option>`).join('');
+  sel.innerHTML = state.types.map(ty => `<option value="${esc(ty.id)}">${esc(ty.name)}${ty.max === null ? '' : ` · max ${fmtH(ty.max)}`}</option>`).join('');
   sel.value = state.types.some(x => x.id === id) ? id : state.types[0].id;
 };
 const defaultTypeId = () => state.types[0].id;

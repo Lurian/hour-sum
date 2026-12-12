@@ -24,7 +24,7 @@ State is one object stored in `localStorage` under `hour-sum-state`:
 }
 ```
 
-- `max` is in hours. `compute: true` on a type allows flat entries.
+- `max` is in hours, or `null` for no limit. `compute: true` on a type allows flat entries.
 - `hourly` is a list of tiers. Each tier is `{ hours, rate }`. The last tier has `hours: null` and covers every other hour. An empty list means no hourly reward.
 - A task copies `reward` from its type when it is created and owns it afterwards. `reportedSecs` is `null` until hours are reported, which means "the total hours".
 - `date` is a local `YYYY-MM-DD`. `start` and `end` are seconds from midnight. An entry that crosses midnight has `end` above 86400.

@@ -22,8 +22,8 @@ test('adding a type saves name, max and the compute flag', () => {
 test('adding a type validates name, max and duplicates', () => {
   openDrawer();
   addType('', '3'); eq($('yErr').textContent, 'A name is required.');
-  $('yName').value = 'X'; $('yMax').value = ''; $('fType').requestSubmit(); eq($('yErr').textContent, 'Max must be a number of hours above 0.');
-  $('yMax').value = '0'; $('fType').requestSubmit(); eq($('yErr').textContent, 'Max must be a number of hours above 0.');
+  $('yName').value = 'X'; $('yMax').value = '0'; $('fType').requestSubmit(); eq($('yErr').textContent, 'Max must be a number of hours above 0, or empty for no limit.');
+  $('yMax').value = '-2'; $('fType').requestSubmit(); eq($('yErr').textContent, 'Max must be a number of hours above 0, or empty for no limit.');
   $('yName').value = 'std'; $('yMax').value = '3'; $('fType').requestSubmit(); eq($('yErr').textContent, 'A type with this name already exists.');
   eq(state.types.length, 2); closeDrawer();
 });
@@ -52,3 +52,23 @@ test('the last type cannot be deleted', () => {
   reset({ types: [T1] }); openDrawer(); click('[data-act=del-type][data-type=t1]'); eq(state.types.length, 1); ok(/Keep at least one/.test(toastEl.textContent)); closeDrawer();
 });
 test('a new task takes the default type', () => { reset(); openTask(null); eq($('tType').value, 't1'); dTask.close(); });
+
+// ---- the hour limit is optional
+test('a type may have no max: the form saves null and the list says no limit', () => {
+  openDrawer(); addType('Open', '');
+  const t = state.types.find(x => x.name === 'Open'); eq(t.max, null); eq(JSON.parse(localStorage.getItem(KEY)).types.find(x => x.name === 'Open').max, null);
+  ok(/no limit/.test([...drawer.querySelectorAll('.tl li')].find(li => /Open/.test(li.textContent)).querySelector('.tmx').textContent)); closeDrawer();
+});
+test('a task of a type with no max has no limit pill, no scale and no warning, however long it runs', () => {
+  reset({ types: [{ id: 'o', name: 'Open', max: null, compute: false }], tasks: [task('a', { typeId: 'o' })], entries: [E('a', '2026-11-20', 0, 40 * H)] });
+  const c = cardOf('a'); ok(!c.querySelector('.scale'), 'no scale'); ok(!c.classList.contains('over') && !c.classList.contains('warn')); ok(!c.querySelector('.pill.over, .pill.warn'));
+});
+test('clearing the max of an existing type removes the limit from its cards', () => {
+  reset({ types: [T1], tasks: [task('a')], entries: [E('a', '2026-11-20', 0, 7 * H)] }); ok(cardOf('a').classList.contains('over'));
+  openDrawer(); click('[data-act=edit-type][data-type=t1]'); $('yMax').value = ''; $('fType').requestSubmit();
+  eq(state.types[0].max, null); ok(!cardOf('a').classList.contains('over')); ok(!cardOf('a').querySelector('.scale')); closeDrawer();
+});
+test('the type picker lists a type without max with no max text', () => {
+  reset({ types: [T1, { id: 'o', name: 'Open', max: null }] });
+  const sel = document.createElement('select'); fillTypes(sel, 'o'); eq([...sel.options].map(o => o.textContent), ['Std · max 6 h', 'Open']);
+});
