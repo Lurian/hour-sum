@@ -1,0 +1,22 @@
+{
+  "name": "hour-sum",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A private, offline time tracker in one HTML file: entries, weekly summaries, limits and rewards.",
+  "homepage": "https://lurian.github.io/hour-sum/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lurian/hour-sum.git"
+  },
+  "keywords": [
+    "time-tracking",
+    "timesheet",
+    "offline",
+    "single-file",
+    "privacy"
+  ],
+  "scripts": {
+    "test": "node tests/run.js",
+    "screenshots": "node scripts/screenshots.js"
+  }
+}

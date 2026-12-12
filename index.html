@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hour Sum</title>
+<meta name="description" content="Hour Sum: a private, offline time tracker. Log entries, group tasks by week and track limits and rewards. Your data stays in this browser.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%234f46e5' stroke-width='3'/%3E%3Cpath d='M16 8v8l5 3' fill='none' stroke='%234f46e5' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg:#f3f4f8; --card:#fff; --ink:#1b2033; --mute:#7b8498; --line:#e8eaf1; --accent:#4f46e5; --accent-soft:#eef0ff; --warn:#fde7c4;
+    --shadow:0 1px 2px rgba(20,24,50,.05),0 4px 16px rgba(20,24,50,.05);
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font:14px/1.5 system-ui,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  .app { max-width:1320px; margin:0 auto; padding:20px; display:flex; flex-direction:column; gap:22px; }
+  button { font:inherit; }
+
+  /* toolbar */
+  .bar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:nowrap; }
+  .bar h1 { margin:0; font-size:20px; letter-spacing:-.01em; flex:none; }
+  .brand { display:flex; align-items:center; gap:4px; }
+  .brand .logo { display:block; color:var(--ink); flex:none; }
+  .brand .wm { font-size:17px; font-weight:600; letter-spacing:-.01em; color:var(--ink); white-space:nowrap; }
+  @media (max-width:1000px) { .brand .wm { display:none; } .lead { justify-content:center; } #clabel { display:none !important; } }
+  .lead { display:flex; align-items:center; gap:18px; min-width:0; flex:1; }
+  #crumbs { display:flex; align-items:center; gap:6px; min-width:0; overflow-x:auto; white-space:nowrap; padding:4px 2px; scrollbar-width:none; }
+  #crumbs::-webkit-scrollbar { display:none; }
+  #crumbs:empty { display:none; }
+  .lead .cl { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); flex:none; }
+  #crumbs .cr { font:600 12px/1 Consolas,"Cascadia Mono",monospace; font-variant-numeric:tabular-nums; padding:5px 9px; border-radius:999px; background:var(--card); border:1px solid var(--line); color:var(--ink); }
+  #crumbs .cr.now { background:var(--accent-soft); border-color:#c7d2fe; color:var(--accent); }
+  #crumbs .ar, #crumbs .gp { color:var(--mute); font-size:12px; }
+  .bar .acts { display:flex; gap:8px; flex-wrap:wrap; }
+  .btn { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; padding:7px 14px; font-weight:600; cursor:pointer; box-shadow:var(--shadow); }
+  .btn:hover { border-color:var(--accent); color:var(--accent); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn.primary:hover { filter:brightness(1.1); color:#fff; }
+
+  .layout { display:grid; grid-template-columns:270px minmax(0,1fr); gap:22px; align-items:start; }
+  .layout.slim { grid-template-columns:112px minmax(0,1fr); }
+  .layout:has(#side:empty) { grid-template-columns:minmax(0,1fr); }
+  .sh { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .sh h2 { margin:0; }
+  .sh .tg { width:26px; height:26px; padding:0; display:grid; place-items:center; border-radius:8px; font-size:0; }
+  .sh .tg svg { width:15px; height:15px; transition:transform .2s; }
+  .layout.slim .sh .tg svg { transform:rotate(180deg); }
+  .week.mini { padding:8px 9px 9px; }
+  .week.mini .badge { font-size:10px; padding:1px 5px; gap:4px; }
+  .week.mini .badge::before { width:6px; height:6px; }
+  .week.mini .mrows { gap:5px; margin-top:7px; }
+  .week.mini .mr { gap:7px; font-size:12px; justify-content:space-between; }
+  .week.mini .mr svg { width:14px; height:14px; }
+  .week.mini .mr b { margin-left:0; }
+  .mrows { display:flex; flex-direction:column; gap:5px; margin-top:9px; }
+  .mr { display:flex; align-items:center; gap:7px; font-size:13px; }
+  .mr svg { width:14px; height:14px; flex:none; }
+  .mr b { margin-left:auto; font-weight:600; font-variant-numeric:tabular-nums; }
+  .mr b.zero { color:var(--mute); font-weight:500; }
+  .mr.tot svg { color:var(--mute); }
+  .mr.sub svg { color:var(--accent); }
+  .mr.rev svg { color:#16a34a; }
+  #side { position:sticky; top:20px; display:flex; flex-direction:column; gap:18px; }
+  #side:empty { display:none; }
+  #side .stats { flex-direction:column; gap:4px; }
+  #out { display:flex; flex-direction:column; gap:26px; min-width:0; }
+  .wh { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .wh .cnt { color:var(--mute); font-size:12px; }
+  .tgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(380px,1fr)); gap:14px; align-items:start; }
+  details.group[open] { grid-column:1/-1; }
+  details.group[open] .sub, details.group[open] .scale { max-width:720px; }
+  @media (max-width:1000px) {
+    .layout, .layout.slim { grid-template-columns:1fr; }
+    #side { position:static; }
+    #side .stats { flex-direction:row; }
+    .weeks { display:grid !important; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); }
+    .layout.slim .weeks { grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); }
+  }
+  .empty { margin:60px auto; color:var(--mute); text-align:center; line-height:1.8; }
+  .card { background:var(--card); border-radius:16px; box-shadow:var(--shadow); }
+  .stats { display:flex; flex-wrap:wrap; gap:8px 28px; align-items:baseline; padding:12px 18px; }
+  .stat { color:var(--mute); font-size:13px; }
+  .stat b { color:var(--ink); font-size:16px; font-weight:700; font-variant-numeric:tabular-nums; margin-right:4px; }
+  .stat u { font-size:.8em; }
+  u { text-decoration:none; color:var(--mute); font-size:.55em; font-weight:400; margin-left:4px; }
+  h2 { margin:0 0 10px; font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
+
+  /* week colour: every element carrying --h gets that week's hue */
+  .wk { --bg-w:hsl(var(--h) 45% 96%); --fg-w:hsl(var(--h) 55% 30%); --dot-w:hsl(var(--h) 70% 52%); }
+  .badge { display:inline-flex; align-items:center; gap:6px; padding:2px 10px 2px 8px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; background:var(--bg-w); color:var(--fg-w); }
+  .badge::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--dot-w); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; background:var(--accent-soft); color:var(--accent); white-space:nowrap; }
+  .name .t .pill { flex:none; }
+  .pill.warn { background:var(--warn); color:#7a4b00; }
+  .pill.over { background:#fee2e2; color:#b91c1c; }
+  .pill.mute { background:#e7e9f1; color:#5b6478; }
+
+  .weeks { display:flex; flex-direction:column; gap:12px; }
+  .week { padding:14px 16px 16px; border-top:4px solid var(--dot-w); background:linear-gradient(180deg,var(--bg-w),var(--card) 60%); }
+  .wtop { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .wtop .m { color:var(--mute); font-size:12px; }
+  .metrics { display:flex; flex-direction:column; gap:7px; margin-top:12px; }
+  .met { display:flex; align-items:center; gap:8px; font-size:13px; }
+  .met svg { width:15px; height:15px; flex:none; }
+  .met .lab { color:var(--mute); flex:1; }
+  .met b { font-weight:600; font-size:14px; font-variant-numeric:tabular-nums; }
+  .met.tot svg { color:var(--mute); }
+  .met.tot b { font-size:16px; }
+  .met b.zero { color:var(--mute); font-weight:500; }
+  .met.rep svg { color:var(--accent); }
+  .met.val svg, .mr.val svg { color:#0d9488; }
+  .mr.rep svg { color:var(--accent); }
+  .val { font-weight:700; color:#0f766e; font-variant-numeric:tabular-nums; background:#ccfbf1; border-radius:6px; padding:1px 8px; }
+  .tiers { display:flex; flex-direction:column; gap:8px; }
+  .tiers .th { font-size:13px; font-weight:600; color:var(--ink); }
+  .tiers .tier { display:grid; grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto; gap:6px; align-items:center; font-size:12.5px; color:var(--mute); }
+  .tiers .rest { display:grid; grid-template-columns:1fr minmax(0,1fr); gap:6px; align-items:center; font-size:12.5px; color:var(--mute); }
+  .tiers .tierlist { display:flex; flex-direction:column; gap:8px; }
+  .rewardbox { display:flex; flex-direction:column; gap:8px; border-top:1px solid var(--line); padding-top:12px; }
+  .rewardbox .rh { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:600; color:var(--ink); }
+  #tReward { display:flex; flex-direction:column; gap:12px; }
+  .rewardbox .hintline { color:var(--mute); font-size:12px; margin-top:-4px; }
+  .linkbtn { background:none; border:0; color:var(--accent); font:inherit; font-size:12px; font-weight:600; cursor:pointer; padding:0; }
+  .linkbtn:hover { text-decoration:underline; }
+  .met.sub svg { color:var(--accent); }
+  .met.rev svg { color:#16a34a; }
+  .bar2 { height:5px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:8px; }
+  .bar2 { display:flex; }
+  .bar2 i { display:block; height:100%; flex:none; background:var(--accent); }
+  .bar2 i.flat { background:#0d9488; }
+
+  /* task cards */
+  .group { padding:14px 18px; }
+  .group.warn { background:linear-gradient(90deg,#fff4d6,var(--card) 55%); box-shadow:inset 4px 0 0 #f59e0b,var(--shadow); }
+  .group.over { background:linear-gradient(90deg,#ffe0e0,var(--card) 55%); box-shadow:inset 4px 0 0 #dc2626,var(--shadow); }
+  .group.warn .bar2 i { background:#f59e0b; }
+  .group.over .bar2 i { background:#dc2626; }
+  .group .bar2 i.flat { background:#0d9488; }
+  .group.warn .total { color:#b45309; }
+  .group.over .total { color:#b91c1c; }
+  .group > summary { list-style:none; cursor:pointer; display:grid; grid-template-columns:auto 1fr auto auto; gap:6px 10px; align-items:start; }
+  .group > summary::-webkit-details-marker { display:none; }
+  .group > summary:hover::before { color:var(--accent); }
+  .group { transition:box-shadow .15s ease; }
+  .group:hover { box-shadow:0 2px 4px rgba(20,24,50,.06), 0 10px 28px rgba(20,24,50,.10); }
+  .group.warn:hover { box-shadow:inset 4px 0 0 #f59e0b, 0 2px 4px rgba(20,24,50,.06), 0 10px 28px rgba(20,24,50,.10); }
+  .group.over:hover { box-shadow:inset 4px 0 0 #dc2626, 0 2px 4px rgba(20,24,50,.06), 0 10px 28px rgba(20,24,50,.10); }
+  .group > summary::before { content:"›"; font-size:20px; line-height:1; color:var(--mute); transition:transform .15s; width:12px; }
+  .group[open] > summary::before { transform:rotate(90deg); }
+  .name { display:flex; flex-direction:column; gap:3px; min-width:0; }
+  .name .t { display:flex; flex-wrap:nowrap; gap:6px; align-items:flex-start; font-weight:600; font-size:15px; line-height:1.25; min-width:0; }
+  .name .tname { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; flex:1 1 auto; min-width:0; }
+  .name .meta { color:var(--mute); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .name .meta .id { font-family:Consolas,"Cascadia Mono",monospace; }
+  .sub { grid-column:2/-1; display:flex; flex-wrap:wrap; gap:8px; align-items:center; color:var(--mute); font-size:12px; }
+  .sub .right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .total { font-variant-numeric:tabular-nums; font-weight:700; font-size:20px; text-align:right; }
+  .scale { display:block; grid-column:2/-1; position:relative; }
+  .scale .bar2 { display:flex; margin-top:8px; height:8px; }
+  .scale .mk { position:absolute; top:5px; width:2px; height:14px; background:var(--mute); opacity:.55; border-radius:1px; }
+  .scale .mk.warn { left:calc(5 / 6 * 100%); background:var(--mute); opacity:.5; }
+  .group.warn .scale .mk.warn { background:#f59e0b; opacity:1; }
+  .group.over .scale .mk.warn { background:#dc2626; opacity:1; }
+  .scale .mk.end { right:0; }
+  .scale .lbl { display:flex; justify-content:space-between; position:relative; font-size:11px; color:var(--mute); font-variant-numeric:tabular-nums; margin-top:6px; }
+  .scale .lbl em { font-style:normal; position:absolute; left:calc(5 / 6 * 100%); transform:translateX(-50%); color:var(--mute); }
+  .group.warn .scale .lbl em { color:#b45309; }
+  .group.over .scale .lbl em { color:#b91c1c; }
+  .scale .lbl b { font-weight:600; }
+  .group.over .scale .lbl b { color:#b91c1c; }
+
+  .stamps { grid-column:2/-1; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:2px; }
+  .seg { display:inline-flex; align-items:stretch; border:1px solid var(--line); border-radius:999px; overflow:hidden; background:var(--card); }
+  .seg-main { display:inline-flex; align-items:center; gap:5px; border:0; background:none; padding:5px 8px; font-family:inherit; font-size:11.5px; font-weight:600; line-height:1.2; color:var(--mute); cursor:pointer; white-space:nowrap; }
+  .seg-main:hover { color:var(--ink); }
+  .seg-main svg { width:14px; height:14px; flex:none; }
+  .seg.on.submitted { border-color:#c7d2fe; background:var(--accent-soft); }
+  .seg.on.submitted .seg-main { color:var(--accent); }
+  .seg.on.reviewed { border-color:#86efac; background:#dcfce7; }
+  .seg.on.reviewed .seg-main { color:#166534; }
+  .seg-x { border:0; border-left:1px solid var(--line); background:none; padding:0 7px; font-family:inherit; font-size:14px; font-weight:600; line-height:1; color:var(--mute); cursor:pointer; }
+  .seg-x:hover { color:#b91c1c; background:#fee2e2; }
+  .x { background:none; border:0; color:var(--mute); cursor:pointer; padding:0 6px; border-radius:6px; font-size:14px; line-height:1.4; }
+  .x:hover { color:#b91c1c; background:#fee2e2; }
+  .ed:hover { color:var(--accent); background:var(--accent-soft); }
+
+  .dots { background:none; border:0; color:var(--mute); cursor:pointer; font-size:22px; line-height:1; padding:0 8px 4px; border-radius:8px; }
+  .dots:hover { background:rgba(20,24,50,.07); color:var(--ink); }
+  .menu { position:fixed; z-index:20; background:#fff; border-radius:12px; box-shadow:0 10px 40px rgba(20,24,50,.25); padding:6px; min-width:170px; display:flex; flex-direction:column; }
+  .menu button { background:none; border:0; text-align:left; padding:8px 12px; border-radius:8px; cursor:pointer; color:var(--ink); }
+  .menu button:hover { background:var(--bg); }
+  .menu button.danger { color:#b91c1c; }
+  .menu button.danger:hover { background:#fee2e2; }
+  .evs { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; max-height:55vh; overflow:auto; }
+  .evs li { display:flex; align-items:center; gap:10px; padding:9px 2px; border-top:1px solid var(--line); font-size:13px; font-variant-numeric:tabular-nums; }
+  .evs li:first-child { border-top:0; }
+  .evs .k { border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; border:1px solid; }
+  .evs .k.submitted { background:var(--accent-soft); color:var(--accent); border-color:#c7d2fe; }
+  .evs .k.reviewed { background:#dcfce7; color:#166534; border-color:#86efac; }
+  .evs .a { color:var(--mute); }
+  .evs .a.cleared { color:#b91c1c; }
+  .evs .a.edited { color:var(--accent); }
+  .evs .w { text-align:right; }
+  .evs .w small { display:block; font-size:11px; opacity:.8; }
+  .evs .w { margin-left:auto; color:var(--mute); }
+  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:12px; font-variant-numeric:tabular-nums; }
+  td { padding:5px 4px; border-top:1px solid var(--line); }
+  td.tm { white-space:nowrap; }
+  td .badge { font-size:11px; padding:1px 8px 1px 6px; }
+  td:first-child { color:var(--mute); width:60px; padding-left:8px; }
+  td.t { color:var(--mute); text-align:center; width:24px; }
+  td.h { text-align:right; font-weight:600; white-space:nowrap; }
+  td.r { text-align:right; white-space:nowrap; width:56px; }
+  .none { color:var(--mute); font-size:13px; padding:10px 2px 2px; }
+
+  /* dialogs */
+  dialog { border:0; border-radius:16px; box-shadow:0 20px 60px rgba(20,24,50,.3); padding:0; width:min(460px,92vw); color:var(--ink); }
+  dialog::backdrop { background:rgba(20,24,50,.4); }
+  dialog form { padding:22px; display:flex; flex-direction:column; gap:14px; }
+  dialog h3 { margin:0; font-size:17px; }
+  dialog label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; color:var(--mute); flex:1; }
+  dialog input, dialog select, dialog textarea { font:inherit; font-size:14px; color:var(--ink); padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  dialog textarea { font:13px/1.5 Consolas,"Cascadia Mono",monospace; min-height:180px; resize:vertical; }
+  dialog input:focus, dialog select:focus, dialog textarea:focus { outline:2px solid var(--accent-soft); border-color:var(--accent); }
+  .two { display:flex; gap:12px; }
+  .stack { display:flex; flex-direction:column; gap:14px; }
+  .modes { display:inline-flex; align-self:flex-start; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .modes button { border:0; background:#fff; padding:6px 14px; font-family:inherit; font-size:12px; font-weight:600; color:var(--mute); cursor:pointer; }
+  .modes button + button { border-left:1px solid var(--line); }
+  .modes button.on { background:var(--accent-soft); color:var(--accent); }
+  .hint { color:var(--mute); font-size:12px; min-height:18px; }
+  .err { color:#b91c1c; font-size:13px; font-weight:600; min-height:0; }
+  .btns { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+
+  #bTypes { display:inline-flex; align-items:center; gap:8px; }
+  #bTypes svg { width:15px; height:15px; }
+  .scrim { position:fixed; inset:0; background:rgba(20,24,50,.35); opacity:0; visibility:hidden; transition:opacity .2s, visibility 0s linear .2s; z-index:20; }
+  .scrim.open { opacity:1; visibility:visible; transition:opacity .2s, visibility 0s; }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:min(400px,100vw); background:var(--card); box-shadow:-12px 0 40px rgba(20,24,50,.2); transform:translateX(100%); visibility:hidden; transition:transform .22s ease, visibility 0s linear .22s; z-index:30; display:flex; flex-direction:column; }
+  .drawer.open { transform:none; visibility:visible; transition:transform .22s ease, visibility 0s; }
+  .drawer .dh { display:flex; justify-content:space-between; align-items:center; padding:18px 20px 6px; }
+  .drawer .dh h2 { margin:0; font-size:16px; letter-spacing:0; text-transform:none; color:var(--ink); }
+  .drawer .dh .x { font-size:22px; padding:0 8px; }
+  .drawer .dsub { margin:0; padding:0 20px 14px; color:var(--mute); font-size:13px; }
+  .drawer .dbody { flex:1; overflow:auto; padding:0 20px 20px; display:flex; flex-direction:column; gap:14px; }
+  .drawer .tl { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+  .drawer .tl li { display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 8px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; }
+  .drawer .tn { font-weight:600; }
+  .drawer .trw { grid-column:1; margin-top:4px; color:#0f766e; font-size:12px; font-weight:600; }
+  .drawer .tmx { grid-column:1; color:var(--mute); font-size:12px; font-variant-numeric:tabular-nums; }
+  .drawer .ta { grid-column:2; grid-row:1 / span 2; display:flex; align-items:center; gap:2px; }
+  .drawer .tn .pill { vertical-align:1px; }
+  .drawer .x:disabled { opacity:.25; cursor:default; }
+  .drawer .x:disabled:hover { color:var(--mute); background:none; }
+  .drawer .mv { font-size:13px; padding:0 5px; }
+  .drawer form { display:flex; flex-direction:column; gap:12px; padding:14px; border-radius:12px; background:var(--bg); }
+  .drawer form h3 { margin:0; font-size:14px; }
+  .drawer label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; color:var(--mute); flex:1; }
+  .drawer input:not([type=checkbox]) { font:inherit; font-size:14px; color:var(--ink); padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; width:100%; min-width:0; box-sizing:border-box; }
+  .drawer .two label { min-width:0; }
+  .drawer input:focus { outline:2px solid var(--accent-soft); border-color:var(--accent); }
+  .drawer .err { color:#b91c1c; font-size:13px; font-weight:600; }
+  .drawer label.chk { flex-direction:row; align-items:flex-start; gap:10px; color:var(--ink); font-size:13px; font-weight:600; cursor:pointer; }
+  .drawer label.chk input { margin-top:2px; accent-color:var(--accent); }
+  .drawer label.chk small { display:block; margin-top:2px; color:var(--mute); font-size:12px; font-weight:400; line-height:1.4; }
+  .drawer .btns { display:flex; justify-content:flex-end; gap:8px; }
+  .drawer .foot { padding:14px 20px; border-top:1px solid var(--line); }
+  .drawer .foot .btn { width:100%; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:10px; font-size:13px; box-shadow:0 8px 30px rgba(20,24,50,.3); z-index:60; }
+  .toast button { background:none; border:0; color:#a5b4fc; font-weight:700; cursor:pointer; margin-left:10px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <div class="lead"><h1 class="brand" aria-label="Hour Sum"><svg class="logo" viewBox="5.4 0.2 21.2 28" width="60" height="60" fill="currentColor" aria-hidden="true">
+      <g stroke="#7b8498" stroke-width="1.4" stroke-linecap="round" fill="none"><path d="M16 1.1v2"/><path d="M7.6 5.95l1.73 1"/><path d="M24.4 5.95l-1.73 1"/><path d="M6.3 10.8h2"/><path d="M25.7 10.8h-2"/></g>
+      <circle cx="16" cy="10.8" r="5.2" stroke="var(--accent,#4f46e5)" stroke-width="1.8" fill="none"/>
+      <path d="M16 10.8V8.5" stroke="var(--accent,#4f46e5)" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+      <path d="M16 10.8l1.7 1.2" stroke="var(--accent,#4f46e5)" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+      <g><circle cx="8.5" cy="20" r="1.35"/><path d="M7.6 22.9L6.1 19.9" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path d="M9.4 22.9L10.9 19.9" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path d="M7.6 22.6h1.8v4.2q0 1-.9 1t-.9-1z"/><circle cx="16" cy="20" r="1.35"/><path d="M15.1 22.9L13.6 19.9" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path d="M16.9 22.9L18.4 19.9" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path d="M15.1 22.6h1.8v4.2q0 1-.9 1t-.9-1z"/><circle cx="23.5" cy="20" r="1.35"/><path d="M22.6 22.9L21.1 19.9" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path d="M24.4 22.9L25.9 19.9" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path d="M22.6 22.6h1.8v4.2q0 1-.9 1t-.9-1z"/></g>
+    </svg><span class="wm">Hour Sum</span></h1><span class="cl" id="clabel" hidden>Today</span><div id="crumbs" aria-label="Today's entries"></div></div>
+    <div class="acts">
+      <button class="btn primary" id="bNewEntry">+ New entry</button>
+      <button class="btn" id="bImport">Import</button>
+      <button class="btn" id="bSave" title="Save everything as a JSON file">Save</button>
+      <button class="btn" id="bTypes" title="Manage activity types" aria-haspopup="dialog" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>Activity types</button>
+    </div>
+  </div>
+  <div class="layout"><aside id="side"></aside><div id="out"></div></div>
+</div>
+
+<dialog id="dEntry"><form id="fEntry">
+  <h3 id="eTitle">New entry</h3>
+  <label>Activity type<select id="eType"></select></label>
+  <label>Task<select id="eTask"></select></label>
+  <div class="stack" id="eNew" hidden>
+    <div class="two">
+      <label>Task name<input id="eNewName" placeholder="Task 1" autocomplete="off"></label>
+      <label>Task ID (optional)<input id="eNewId" placeholder="T-041" autocomplete="off"></label>
+    </div>
+  </div>
+  <div class="modes" id="eMode" role="group" aria-label="Kind of entry" hidden>
+    <button type="button" data-mode="range" class="on">Time range</button>
+    <button type="button" data-mode="flat" title="Add hours and minutes with no start or end">Flat time</button>
+  </div>
+  <label>Date<input type="date" id="eDate"></label>
+  <div class="two" id="eRange">
+    <label>Start<input id="eStart" placeholder="00:00:00" autocomplete="off"></label>
+    <label>End<input id="eEnd" placeholder="00:15:30" autocomplete="off"></label>
+  </div>
+  <label id="eFlat" hidden>Compute time<input id="eDurIn" placeholder="00:00:00" autocomplete="off"></label>
+  <div class="hint" id="eDur"></div>
+  <div class="err" id="eErr"></div>
+  <div class="btns">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn primary">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="dTask"><form id="fTask" novalidate>
+  <h3 id="tTitle">New task</h3>
+  <div class="two">
+    <label>Name<input id="tName" placeholder="Task 1" autocomplete="off"></label>
+    <label>ID (optional)<input id="tId" placeholder="T-041" autocomplete="off"></label>
+  </div>
+  <label>Activity type<select id="tType"></select></label>
+  <div class="rewardbox">
+    <div class="rh"><span>Reward</span><button type="button" class="linkbtn" data-act="reset-reward">Use type template</button></div>
+    <div class="hintline">Applies to this task only. The activity type is a template.</div>
+    <div id="tReward"></div>
+  </div>
+  <div class="err" id="tErr"></div>
+  <div class="btns">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn primary">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="dImport"><form id="fImport">
+  <h3>Import</h3>
+  <label>Paste the old text format, or a JSON file saved from this app
+    <textarea id="iText" spellcheck="false" placeholder="Task 1 T-041&#10;&#10;22/09&#10;Task 1 00:00:00 -> 00:17:05"></textarea>
+  </label>
+  <div class="hint">Imports are merged: nothing is overwritten and duplicates are skipped.</div>
+  <div class="err" id="iErr"></div>
+  <div class="btns">
+    <input type="file" id="iFile" accept=".json,.txt,application/json,text/plain" hidden>
+    <button type="button" class="btn" id="iPick">Choose file…</button>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn primary">Import</button>
+  </div>
+</form></dialog>
+
+<dialog id="dStamp"><form id="fStamp">
+  <h3 id="sTitle">Submitted</h3>
+  <label>Date and time<input type="datetime-local" id="sAt"></label>
+  <div id="sReportedWrap" hidden><label>Hours reported<input id="sReported" placeholder="00:00:00" autocomplete="off" inputmode="numeric"></label><div class="hint" id="sHint"></div></div>
+  <div class="err" id="sErr"></div>
+  <div class="btns">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn primary">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="dHist"><form id="fHist" method="dialog">
+  <h3 id="hTitle">History</h3>
+  <ul class="evs" id="hList"></ul>
+  <div class="btns"><button type="button" class="btn" data-close>Close</button></div>
+</form></dialog>
+
+<div class="menu" id="menu" hidden></div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Activity types" aria-hidden="true"></aside>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+let sideCollapsed = false;
+try { sideCollapsed = localStorage.getItem('hour-sum-week-collapsed') === '1'; } catch (e) {}
+const NEAR_RATIO = 5 / 6; // a task is "near" its max from 5/6 of it (5 h of 6 h)
+const fmtH = n => (Number.isInteger(n) ? `${n} h` : `${n.toFixed(2)} h`);
+const HUES = [200, 270, 175, 315, 235];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const KEY = 'hour-sum-state', LEGACY_KEY = 'hour-sum';
+
+const pad = n => String(n).padStart(2, '0');
+const fmt = secs => { secs = Math.round(secs); return `${pad(Math.floor(secs / 3600))}:${pad(Math.floor(secs % 3600 / 60))}:${pad(secs % 60)}`; };
+const hrs = secs => (secs / 3600).toFixed(2);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+const dm = d => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+const showDay = s => { const d = parseDay(s); return d ? `${dm(d)}/${String(d.getFullYear()).slice(2)}` : ''; };
+const shortStamp = iso => { const d = new Date(iso); return `${dm(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const ICON = {
+  submitted: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>',
+  reviewed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  reported: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>',
+  value: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.4-.8-1.3-1.2-2.5-1.2-1.4 0-2.5.7-2.5 1.8 0 2.5 5 1.3 5 3.9 0 1.1-1.1 1.8-2.5 1.8-1.2 0-2.2-.5-2.6-1.4"/><path d="M12 6.5V8m0 8v1.5"/></svg>',
+  total: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+};
+// rewards: a type sets a completion amount and hourly tiers; a task copies them when it is created and keeps them
+const num = v => (v !== '' && v !== null && Number.isFinite(+v) && +v > 0 ? +v : 0);
+function cleanTiers(list) {
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach(t => {
+    if (!t || (out.length && out[out.length - 1].hours === null)) return;
+    const rate = Number(t.rate);
+    if (t.rate === '' || t.rate === null || !Number.isFinite(rate) || rate < 0) return;
+    if (t.hours === null) { out.push({ hours: null, rate }); return; }
+    const hours = Number(t.hours);
+    if (t.hours === '' || !Number.isFinite(hours) || hours <= 0) return;
+    out.push({ hours, rate });
+  });
+  if (out.length) out[out.length - 1].hours = null; // the last tier covers every other hour
+  return out;
+}
+const money = n => n.toFixed(2);
+const rewardOf = ty => ({ completion: ty.completion || 0, hourly: (ty.hourly || []).map(t => ({ ...t })) });
+const newTask = (name, id = '', typeId = '') => ({ key: uid(), id, name, typeId, submittedAt: null, reviewedAt: null, log: [], reward: rewardOf(state.types.find(x => x.id === typeId) || state.types[0]), reportedSecs: null });
+const hasHourly = t => t.reward.hourly.length > 0;
+// value of a task: the completion amount plus the hourly tiers over the hours reported (the total hours until some are reported)
+function taskValue(t, secs) {
+  const reported = t.reportedSecs !== null && t.reportedSecs !== undefined;
+  const hours = (reported ? t.reportedSecs : secs) / 3600;
+  let left = hours, hourly = 0;
+  const parts = [];
+  t.reward.hourly.forEach(tier => {
+    const take = tier.hours === null ? left : Math.min(left, tier.hours);
+    if (take > 0) { hourly += take * tier.rate; parts.push({ hours: take, rate: tier.rate }); left -= take; }
+  });
+  return { completion: t.reward.completion, hours, reported, hourly, parts, total: t.reward.completion + hourly };
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+function parseTime(s) {
+  const m = /^(\d+):(\d{2})(?::(\d{2}))?$/.exec(String(s).trim());
+  if (!m || +m[2] > 59 || +(m[3] || 0) > 59) return null;
+  return +m[1] * 3600 + +m[2] * 60 + +(m[3] || 0);
+}
+
+function weekOf(dayStr) {
+  const day = parseDay(dayStr);
+  if (!day) return null;
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate() - (day.getDay() + 6) % 7);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  const idx = Math.round(start.getTime() / 604800000);
+  return { key: start.getTime(), label: `${dm(start)} - ${dm(end)}`, hue: HUES[((idx % HUES.length) + HUES.length) % HUES.length] };
+}
+const badge = w => (w ? `<span class="badge wk" style="--h:${w.hue}">${w.label}</span>` : '');
+const stampOf = e => { const d = parseDay(e.date); return d ? d.getTime() / 1000 + (e.compute ? 0 : e.end) : -Infinity; };
+
+/* ---------- old text format ---------- */
+const ENTRY = /^(.+?)(?:\s+[-–—:])?\s+(\d+):(\d{2}):(\d{2})\s*->\s*(\d+):(\d{2}):(\d{2})$/;
+const DATE = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/;
+const ALIAS = /^(Task\s+\d+)\s+(\S+)$/i;
+
+function parseLegacy(text) {
+  const aliases = {}, rows = [];
+  let ignored = 0, date = '';
+  text.split(/\r?\n/).forEach(raw => {
+    const line = raw.trim();
+    if (!line) return;
+    const d = line.match(DATE);
+    if (d) {
+      const y = d[3] ? (+d[3] < 100 ? 2000 + +d[3] : +d[3]) : new Date().getFullYear();
+      date = isoDay(new Date(y, +d[2] - 1, +d[1]));
+      return;
+    }
+    const m = line.match(ENTRY);
+    if (m) {
+      const s = +m[2] * 3600 + +m[3] * 60 + +m[4];
+      let e = +m[5] * 3600 + +m[6] * 60 + +m[7];
+      if (e < s) e += 86400;
+      rows.push({ task: m[1].trim(), date, start: s, end: e });
+      return;
+    }
+    const a = line.match(ALIAS);
+    if (a) { aliases[a[1].replace(/\s+/g, ' ').toLowerCase()] = a[2]; return; }
+    ignored++;
+  });
+  const tasks = new Map(), entries = [];
+  rows.forEach(r => {
+    const alias = aliases[r.task.replace(/\s+/g, ' ').toLowerCase()] || '';
+    const key = alias || r.task;
+    if (!tasks.has(key)) tasks.set(key, { key, id: alias, name: r.task, submittedAt: null, reviewedAt: null, log: [] });
+    entries.push({ uid: uid(), taskId: key, date: r.date, start: r.start, end: r.end });
+  });
+  return { tasks: [...tasks.values()], entries, ignored };
+}
+
+/* ---------- state ---------- */
+function clean(obj) {
+  const tasks = [], entries = [], ids = new Set(), types = [], typeIds = new Set();
+  (obj && Array.isArray(obj.types) ? obj.types : []).forEach(ty => {
+    const max = ty ? Number(ty.max) : NaN;
+    if (!ty || typeof ty.id !== 'string' || !ty.id || typeIds.has(ty.id)) return;
+    if (typeof ty.name !== 'string' || !ty.name.trim() || !Number.isFinite(max) || max <= 0) return;
+    typeIds.add(ty.id); types.push({ id: ty.id, name: ty.name.trim(), max, compute: ty.compute === true, completion: num(ty.completion), hourly: cleanTiers(ty.hourly) });
+  });
+  if (!types.length) types.push({ id: uid(), name: 'Standard', max: 6, compute: false, completion: 0, hourly: [] });
+  const typeOrDefault = id => (types.some(x => x.id === id) ? id : types[0].id);
+  const ts = v => (typeof v === 'string' && !isNaN(Date.parse(v)) ? v : null);
+  (obj && Array.isArray(obj.tasks) ? obj.tasks : []).forEach(t => {
+    const key = t && typeof t.key === 'string' && t.key ? t.key : t && typeof t.id === 'string' && t.id.trim() ? t.id : '';
+    if (!key || ids.has(key)) return;
+    ids.add(key);
+    const shownId = typeof t.id === 'string' ? t.id.trim() : '';
+    const sub = ts(t.submittedAt), rev = ts(t.reviewedAt);
+    const log = Array.isArray(t.log)
+      ? t.log.filter(l => l && (l.kind === 'submitted' || l.kind === 'reviewed') && (l.action === 'marked' || l.action === 'cleared' || l.action === 'edited') && ts(l.at)).map(l => ({ kind: l.kind, action: l.action, at: l.at, ...(ts(l.recordedAt) ? { recordedAt: l.recordedAt } : {}) }))
+      : [];
+    if (!Array.isArray(t.log)) {
+      if (sub) log.push({ kind: 'submitted', action: 'marked', at: sub });
+      if (rev) log.push({ kind: 'reviewed', action: 'marked', at: rev });
+    }
+    tasks.push({ key, id: shownId, name: typeof t.name === 'string' && t.name.trim() ? t.name : (shownId || 'Untitled'), typeId: typeOrDefault(t.typeId), submittedAt: sub, reviewedAt: rev, log, reward: { completion: num(t.reward && t.reward.completion), hourly: cleanTiers(t.reward && t.reward.hourly) }, reportedSecs: Number.isFinite(t.reportedSecs) && t.reportedSecs >= 0 ? t.reportedSecs : null });
+  });
+  (obj && Array.isArray(obj.entries) ? obj.entries : []).forEach(e => {
+    if (!e || typeof e.taskId !== 'string' || !Number.isFinite(e.start) || !Number.isFinite(e.end) || e.end < e.start) return;
+    // a flat ("compute") entry has no clock times: it is only a duration, kept as start 0 and end = seconds
+    const flat = e.compute === true;
+    if (flat && e.end - e.start <= 0) return;
+    if (!ids.has(e.taskId)) { ids.add(e.taskId); tasks.push({ key: e.taskId, id: '', name: e.taskId, typeId: types[0].id, submittedAt: null, reviewedAt: null, log: [], reward: { completion: 0, hourly: [] }, reportedSecs: null }); }
+    entries.push({ uid: typeof e.uid === 'string' ? e.uid : uid(), taskId: e.taskId, date: parseDay(e.date) ? e.date : '', start: flat ? 0 : e.start, end: flat ? e.end - e.start : e.end, ...(flat ? { compute: true } : {}) });
+  });
+  return { types, tasks, entries };
+}
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved) return clean(saved);
+  } catch (e) {}
+  try {
+    const old = localStorage.getItem(LEGACY_KEY);
+    if (old) return clean(parseLegacy(old));
+  } catch (e) {}
+  return clean({});
+}
+let state = load();
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+persist();
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+
+function merge(incoming) {
+  const hasTypes = Array.isArray(incoming.types) && incoming.types.length > 0;
+  const inc = clean(incoming);
+  let addedTasks = 0, addedEntries = 0, addedLog = 0, addedTypes = 0, skipped = 0;
+  const typeMap = {};
+  if (hasTypes) {
+    // a type from the file matches by id, then by name; anything else is added
+    inc.types.forEach(ty => {
+      const cur = state.types.find(x => x.id === ty.id) || state.types.find(x => x.name.toLowerCase() === ty.name.toLowerCase());
+      if (cur) typeMap[ty.id] = cur.id;
+      else { state.types.push(ty); addedTypes++; }
+    });
+  } else {
+    // the old text format and old JSON files carry no types: new tasks take the first type
+    inc.tasks.forEach(t => { t.typeId = state.types[0].id; t.reward = rewardOf(state.types[0]); });
+  }
+  const remap = {};
+  inc.tasks.forEach(t => {
+    const cur = state.tasks.find(x => x.key === t.key) || (t.id && state.tasks.find(x => x.id === t.id));
+    if (cur) remap[t.key] = cur.key;
+    if (!cur) { t.typeId = typeMap[t.typeId] || t.typeId; state.tasks.push(t); addedTasks++; return; }
+    cur.submittedAt = cur.submittedAt || t.submittedAt;
+    cur.reviewedAt = cur.reviewedAt || t.reviewedAt;
+    const logKey = l => `${l.kind}|${l.action}|${l.at}|${l.recordedAt || ''}`, seenLog = new Set(cur.log.map(logKey));
+    t.log.forEach(l => { if (!seenLog.has(logKey(l))) { cur.log.push(l); seenLog.add(logKey(l)); addedLog++; } });
+    cur.log.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  });
+  // two flat entries with the same hours are legitimate, so a flat entry is keyed by its content plus how many
+  // identical ones came before it. That makes a second import add nothing, with or without uids in the file.
+  const contentKey = e => `${e.taskId}|${e.date}|${e.start}|${e.end}${e.compute ? '|flat' : ''}`;
+  const keysOf = list => { const n = new Map(); return list.map(e => { const k = contentKey(e), c = (n.get(k) || 0) + 1; n.set(k, c); return e.compute ? `${k}#${c}` : k; }); };
+  const seen = new Set(keysOf(state.entries));
+  const sameInFile = new Map();
+  inc.entries.forEach(e => {
+    if (remap[e.taskId]) e.taskId = remap[e.taskId];
+    const k = contentKey(e), c = (sameInFile.get(k) || 0) + 1;
+    sameInFile.set(k, c);
+    const key = e.compute ? `${k}#${c}` : k;
+    if (seen.has(key)) { skipped++; return; }
+    seen.add(key); state.entries.push(e); addedEntries++;
+  });
+  return { addedTasks, addedEntries, addedLog, addedTypes, skipped };
+}
+
+/* ---------- toast ---------- */
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function toast(msg, undo) {
+  clearTimeout(toastTimer);
+  toastEl.innerHTML = esc(msg) + (undo ? '<button>Undo</button>' : '');
+  toastEl.hidden = false;
+  toastEl.querySelector('button') && (toastEl.querySelector('button').onclick = () => { undo(); toastEl.hidden = true; });
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 7000);
+}
+function withUndo(msg, change) {
+  const prev = JSON.stringify(state);
+  change(); persist(); render();
+  toast(msg, () => { state = clean(JSON.parse(prev)); persist(); render(); });
+}
+
+/* ---------- render ---------- */
+const out = document.getElementById('out'), side = document.getElementById('side'), crumbs = document.getElementById('crumbs');
+const stampHtml = (t, kind, label) => {
+  const at = t[kind + 'At'], key = esc(t.key);
+  const past = kind === 'submitted' ? 'Submitted' : 'Reviewed';
+  const tip = at ? `${past} ${esc(new Date(at).toLocaleString())} — change the date` : `Mark as ${past.toLowerCase()} now`;
+  const aria = at ? `${past} ${new Date(at).toLocaleString()}. Change the date` : `Mark as ${past.toLowerCase()} now`;
+  return `<span class="seg ${kind}${at ? ' on' : ''}">
+    <button class="seg-main" data-act="${at ? 'edit-stamp' : 'stamp'}" data-kind="${kind}" data-task="${key}" title="${tip}" aria-label="${aria}">${ICON[kind]}<span>${at ? `${past} · ${shortStamp(at)}` : label}</span></button>
+    ${at ? `<button class="seg-x" data-act="unstamp" data-kind="${kind}" data-task="${key}" title="Clear ${past.toLowerCase()}" aria-label="Clear ${past.toLowerCase()}">×</button>` : ''}
+  </span>`;
+};
+
+// breadcrumb of the day: first start, then the end of each entry; a gap shows when an entry does not start where the last one ended
+const typeOf = t => state.types.find(x => x.id === t.typeId) || state.types[0];
+
+function renderCrumbs() {
+  const today = state.entries.filter(e => e.date === isoDay(new Date()) && !e.compute);
+  const task = e => state.tasks.find(t => t.key === e.taskId);
+  let html = '', prev = null;
+  today.forEach((e, i) => {
+    const tip = esc(`${task(e) ? task(e).name : ''} · ${fmt(e.start)} → ${fmt(e.end)}`);
+    if (prev === null) html += `<span class="cr" title="${tip}">${fmt(e.start)}</span>`;
+    else if (e.start !== prev) html += `<span class="gp" title="gap">·</span><span class="cr" title="${tip}">${fmt(e.start)}</span>`;
+    html += `<span class="ar">→</span><span class="cr${i === today.length - 1 ? ' now' : ''}" title="${tip}">${fmt(e.end)}</span>`;
+    prev = e.end;
+  });
+  $('clabel').hidden = !today.length;
+  crumbs.innerHTML = html;
+  crumbs.scrollLeft = crumbs.scrollWidth;
+}
+
+function render() {
+  if (typeof closeMenu === 'function') closeMenu();
+  renderCrumbs();
+  if (!typeForm) renderDrawer();
+  const openSet = new Set([...out.querySelectorAll('details[open]')].map(d => d.dataset.task));
+  const { tasks, entries } = state;
+  if (!tasks.length) {
+    side.innerHTML = '';
+    document.querySelector('.layout').classList.remove('slim');
+    out.innerHTML = '<div class="empty">No tasks yet.<br>Click <b>+ New entry</b> to log time, or <b>Import</b> to bring in the old text format.</div>';
+    return;
+  }
+  const byTask = new Map(tasks.map(t => [t.key, []]));
+  entries.forEach((e, i) => byTask.get(e.taskId)?.push({ ...e, order: i }));
+  const total = entries.reduce((s, e) => s + (e.end - e.start), 0);
+
+  // per week: hours worked (by entry date); hours of tasks submitted / reviewed (by the date of that stamp, so a week with no work can still show a review)
+  const weeks = new Map();
+  const weekAt = w => {
+    if (!weeks.has(w.key)) weeks.set(w.key, { ...w, secs: 0, rep: 0, val: 0, n: 0 });
+    return weeks.get(w.key);
+  };
+  entries.forEach(e => {
+    const w = weekOf(e.date);
+    if (!w) return;
+    const x = weekAt(w);
+    x.secs += e.end - e.start; x.n++;
+  });
+  // reported hours and value belong to the week of the task's last entry, where its card sits; worked time stays by entry date
+  tasks.forEach(t => {
+    const items = byTask.get(t.key);
+    const last = items.reduce((a, e) => (!a || stampOf(e) > stampOf(a) || (stampOf(e) === stampOf(a) && e.order > a.order) ? e : a), null);
+    const w = last && weekOf(last.date);
+    if (!w) return;
+    const secs = items.reduce((sum, e) => sum + (e.end - e.start), 0), x = weekAt(w);
+    x.val += taskValue(t, secs).total;
+    if (hasHourly(t)) x.rep += t.reportedSecs !== null ? t.reportedSecs : secs;
+  });
+  const weekList = [...weeks.values()].sort((a, b) => b.key - a.key);
+
+  let sideHtml = '';
+  const slim = sideCollapsed && weekList.length > 0;
+  document.querySelector('.layout').classList.toggle('slim', slim);
+  if (weekList.length) {
+    const toggle = `<button class="x tg" data-act="toggle-side" aria-expanded="${!slim}" title="${slim ? 'Expand' : 'Collapse'} the weeks column" aria-label="${slim ? 'Expand' : 'Collapse'} the weeks column"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>`;
+    sideHtml += `<div><div class="sh"><h2>By week</h2>${toggle}</div><div class="weeks">${weekList.map(w => (slim ? `
+      <div class="week mini card wk" style="--h:${w.hue}">
+        <div class="wtop">${badge(w)}</div>
+        <div class="mrows">
+          <div class="mr rep" title="Time reported">${ICON.reported}<b class="${w.rep ? '' : 'zero'}">${hrs(w.rep)} h</b></div>
+          <div class="mr tot" title="Time worked">${ICON.total}<b class="${w.secs ? '' : 'zero'}">${hrs(w.secs)} h</b></div>
+          <div class="mr val" title="Total value">${ICON.value}<b class="${w.val ? '' : 'zero'}">${money(w.val)}</b></div>
+        </div>
+      </div>` : `
+      <div class="week card wk" style="--h:${w.hue}">
+        <div class="wtop">${badge(w)}<span class="m">${w.n} entr${w.n > 1 ? 'ies' : 'y'}</span></div>
+        <div class="metrics">
+          <div class="met rep">${ICON.reported}<span class="lab">Time reported</span><b class="${w.rep ? '' : 'zero'}">${hrs(w.rep)} h</b></div>
+          <div class="met tot">${ICON.total}<span class="lab">Time worked</span><b class="${w.secs ? '' : 'zero'}">${hrs(w.secs)} h</b></div>
+          <div class="met val">${ICON.value}<span class="lab">Total value</span><b class="${w.val ? '' : 'zero'}">${money(w.val)}</b></div>
+        </div>
+      </div>`)).join('')}</div></div>`;
+  }
+  if (entries.length && !slim) {
+    sideHtml += `<div class="stats card">
+      <span class="stat"><b>${hrs(total)}<u>h</u></b>total · ${fmt(total)}</span>
+      <span class="stat"><b>${entries.length}</b>entries</span>
+      <span class="stat"><b>${hrs(total / entries.length)}<u>h</u></b>average entry · ${fmt(total / entries.length)}</span>
+    </div>`;
+  }
+
+  const groups = tasks.map((t, i) => {
+    const items = byTask.get(t.key);
+    const last = items.reduce((a, e) => (!a || stampOf(e) > stampOf(a) || (stampOf(e) === stampOf(a) && e.order > a.order) ? e : a), null);
+    return { t, i, items, last };
+  }).sort((a, b) => (a.last ? stampOf(a.last) : -Infinity) === (b.last ? stampOf(b.last) : -Infinity)
+    ? (b.last ? b.last.order : -1) - (a.last ? a.last.order : -1) || b.i - a.i
+    : (b.last ? stampOf(b.last) : -Infinity) - (a.last ? stampOf(a.last) : -Infinity));
+
+  const cards = new Map();
+  groups.forEach(({ t, items, last }) => {
+    const secs = items.reduce((s, e) => s + (e.end - e.start), 0);
+    const type = typeOf(t), limit = type.max * 3600;
+    const level = secs > limit ? 'over' : secs >= limit * NEAR_RATIO ? 'warn' : '';
+    const left = limit - secs;
+    const status = level === 'over' ? `Over the ${fmtH(type.max)} limit by ${hrs(-left)} h (${fmt(-left)})`
+      : level === 'warn' ? `Near the ${fmtH(type.max)} limit: ${hrs(left)} h (${fmt(left)}) left` : '';
+    const lvlPill = level ? `<span class="pill ${level === 'over' ? 'over' : 'warn'}">${level === 'over' ? '⚠ over limit' : '⚠ near limit'}</span>` : '';
+    const lastDay = last && parseDay(last.date);
+    const id = esc(t.key);
+    const sorted = [...items].sort((a, b) => b.order - a.order);
+    const val = taskValue(t, secs);
+    const valTip = [val.completion > 0 ? `${money(val.completion)} completion` : '', ...val.parts.map(p => `${p.hours.toFixed(2)} h × ${money(p.rate)}`)].filter(Boolean).join(' + ')
+      + (val.reported ? ` · ${val.hours.toFixed(2)} h reported of ${hrs(secs)} h worked` : '');
+    const valHtml = val.completion > 0 || hasHourly(t) ? `<span class="val" title="${esc(`Value ${money(val.total)}: ${valTip}`)}">Value ${money(val.total)}${val.reported ? ` · ${val.hours.toFixed(2)} h reported` : ''}</span>` : '';
+    const flatSecs = items.reduce((s, e) => s + (e.compute ? e.end - e.start : 0), 0);
+    // the bar follows input order: neighbours of the same kind merge, so the tip shows the last thing entered
+    const runs = [];
+    [...items].sort((a, b) => a.order - b.order).forEach(e => {
+      const flat = !!e.compute, last = runs[runs.length - 1];
+      if (last && last.flat === flat) last.secs += e.end - e.start; else runs.push({ flat, secs: e.end - e.start });
+    });
+    let room = 100;
+    const barHtml = runs.map(r => { const w = Math.min(r.secs / limit * 100, room); room -= w; return `<i${r.flat ? ' class="flat"' : ''} style="width:${w}%"></i>`; }).join('');
+    const card = `<details class="group card ${level}" data-task="${id}"${openSet.has(t.key) ? ' open' : ''}><summary>
+      <span class="name"><span class="t"><span class="tname" title="${esc(t.name)}">${esc(t.name)}</span>${lvlPill}</span>${t.id || type.name ? `<span class="meta" title="${esc([t.id, type.name].filter(Boolean).join(' · '))}">${t.id ? `<span class="id">${esc(t.id)}</span>` : ''}${t.id && type.name ? ' · ' : ''}${esc(type.name)}</span>` : ''}</span>
+      <span class="total">${hrs(secs)}<u>h</u></span>
+      <button class="dots" data-act="menu" data-task="${id}" title="More" aria-label="More actions">⋯</button>
+      <span class="sub">${lastDay ? `<span>Last entry ${showDay(last.date)} · ${DAY_NAMES[lastDay.getDay()].slice(0, 3)}</span>` : '<span>No entries yet</span>'}
+        <span class="right">${valHtml}${items.length ? `<span>${items.length} entr${items.length === 1 ? 'y' : 'ies'}</span>` : ''}</span></span>
+      <span class="scale" title="${hrs(secs)} h of ${fmtH(type.max)} limit${flatSecs ? ` (${hrs(secs - flatSecs)} h clock time + ${hrs(flatSecs)} h flat)` : ''}">
+        <span class="bar2">${barHtml}</span>
+        <span class="mk warn"></span><span class="mk end"></span>
+        <span class="lbl"><span>0</span><em>${fmtH(type.max * NEAR_RATIO)}</em><b>${fmtH(type.max)}</b></span>
+      </span>
+      <span class="stamps">${stampHtml(t, 'submitted', 'Submit')}${stampHtml(t, 'reviewed', 'Review')}</span>
+    </summary>
+      ${sorted.length ? `<table>${sorted.map(e => {
+        const w = weekOf(e.date);
+        return `<tr${w ? ` class="wk" style="--h:${w.hue}"` : ''}><td>${esc(showDay(e.date))}</td><td>${badge(w)}</td><td class="tm">${e.compute ? `+ ${fmt(e.end - e.start)} <span class="pill mute" title="Flat time, no start or end">flat</span>` : `${fmt(e.start)} → ${fmt(e.end)}`}</td><td class="h">${hrs(e.end - e.start)} h</td>
+          <td class="r"><button class="x ed" data-act="edit-entry" data-uid="${esc(e.uid)}" title="Edit">✎</button><button class="x" data-act="del-entry" data-uid="${esc(e.uid)}" title="Delete">×</button></td></tr>`;
+      }).join('')}</table>` : '<div class="none">Nothing logged on this task yet.</div>'}
+    </details>`;
+    cards.set(t.key, card);
+  });
+
+  // tasks sit under the week of their last entry; tasks without a dated entry go last
+  const byWeek = new Map();
+  groups.forEach(g => {
+    const w = g.last ? weekOf(g.last.date) : null;
+    const k = w ? w.key : g.last ? 'nodate' : 'none';
+    if (!byWeek.has(k)) byWeek.set(k, { k, w, groups: [] });
+    byWeek.get(k).groups.push(g);
+  });
+  const rank = k => (typeof k === 'number' ? k : k === 'nodate' ? -1e15 : -2e15);
+  const html = [...byWeek.values()].sort((a, b) => rank(b.k) - rank(a.k)).map(({ k, w, groups: gs }) => `
+    <section class="wgroup"><div class="wh">${w ? badge(w) : `<span class="pill mute">${k === 'none' ? 'No entries yet' : 'No date'}</span>`}<span class="cnt">${gs.length} task${gs.length === 1 ? '' : 's'}</span></div>
+      <div class="tgrid">${gs.map(g => cards.get(g.t.key)).join('')}</div></section>`).join('');
+  side.innerHTML = sideHtml;
+  out.innerHTML = html;
+}
+
+// at: the date the user typed in; without it the stamp is "now". recordedAt keeps when a back-dated change was really made
+const taskSecs = t => state.entries.reduce((sum, e) => sum + (e.taskId === t.key ? e.end - e.start : 0), 0);
+function logStamp(task, kind, action, at) {
+  const now = new Date().toISOString();
+  const when = at || now;
+  const log = (task.log = task.log || []);
+  if (kind === 'reviewed' && action !== 'cleared' && !task.submittedAt) {
+    task.submittedAt = when;
+    log.push({ kind: 'submitted', action: 'marked', at: when, ...(at ? { recordedAt: now } : {}) });
+  }
+  task[kind + 'At'] = action === 'cleared' ? null : when;
+  log.push({ kind, action, at: when, ...(at ? { recordedAt: now } : {}) });
+}
+
+out.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]');
+  if (!b) return;
+  if (b.closest('summary')) ev.preventDefault();
+  const act = b.dataset.act, task = state.tasks.find(t => t.key === b.dataset.task);
+  if (act === 'stamp' && task && b.dataset.kind === 'submitted' && hasHourly(task)) openStamp(task, 'submitted');
+  else if (act === 'stamp' && task) { logStamp(task, b.dataset.kind, 'marked'); persist(); render(); }
+  else if (act === 'unstamp' && task) { logStamp(task, b.dataset.kind, 'cleared'); if (b.dataset.kind === 'submitted') task.reportedSecs = null; persist(); render(); }
+  else if (act === 'edit-stamp' && task) openStamp(task, b.dataset.kind);
+  else if (act === 'menu' && task) openMenu(b, task);
+  else if (act === 'edit-entry') openEntry(state.entries.find(e => e.uid === b.dataset.uid));
+  else if (act === 'del-entry') withUndo('Deleted entry', () => { state.entries = state.entries.filter(e => e.uid !== b.dataset.uid); });
+});
+
+/* ---------- dialogs ---------- */
+const $ = id => document.getElementById(id);
+document.querySelectorAll('dialog').forEach(d => {
+  d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('[data-close]')) d.close(); });
+});
+
+// three-dots menu
+const menuEl = $('menu');
+let menuTask = null;
+const closeMenu = () => { menuEl.hidden = true; menuTask = null; };
+function openMenu(btn, task) {
+  if (menuTask === task && !menuEl.hidden) { closeMenu(); return; }
+  menuTask = task;
+  menuEl.innerHTML = `<button data-m="history">History</button><button data-m="edit">Edit task</button><button data-m="sub">Set submitted date…</button><button data-m="rev">Set reviewed date…</button><button data-m="delete" class="danger">Delete task</button>`;
+  menuEl.hidden = false;
+  const r = btn.getBoundingClientRect();
+  menuEl.style.top = `${Math.min(r.bottom + 4, window.innerHeight - menuEl.offsetHeight - 8)}px`;
+  menuEl.style.left = `${Math.max(8, r.right - menuEl.offsetWidth)}px`;
+}
+menuEl.addEventListener('click', ev => {
+  const m = ev.target.closest('[data-m]'), task = menuTask;
+  if (!m || !task) return;
+  closeMenu();
+  if (m.dataset.m === 'history') openHistory(task);
+  else if (m.dataset.m === 'edit') openTask(task);
+  else if (m.dataset.m === 'sub') openStamp(task, 'submitted');
+  else if (m.dataset.m === 'rev') openStamp(task, 'reviewed');
+  else withUndo(`Deleted ${task.name}`, () => {
+    state.tasks = state.tasks.filter(t => t !== task);
+    state.entries = state.entries.filter(e => e.taskId !== task.key);
+  });
+});
+document.addEventListener('click', ev => { if (!menuEl.hidden && !ev.target.closest('#menu, .dots')) closeMenu(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeMenu(); });
+window.addEventListener('scroll', closeMenu, true);
+window.addEventListener('resize', closeMenu);
+
+// set or change the date of a submission / review
+const dStamp = $('dStamp');
+let stampTask = null, stampKind = null;
+const localInput = d => `${isoDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function showReportedHint() {
+  if ($('sReportedWrap').hidden || !stampTask) return;
+  const raw = maskTime($('sReported').value.trim()), secs = raw === '' ? taskSecs(stampTask) : parseTime(raw);
+  const worked = `Worked ${fmt(taskSecs(stampTask))}`;
+  $('sHint').textContent = secs === null ? `${worked}.` : `${worked} · value ${money(taskValue({ ...stampTask, reportedSecs: secs }, taskSecs(stampTask)).total)}`;
+}
+$('sReported').addEventListener('input', showReportedHint);
+function openStamp(task, kind) {
+  stampTask = task; stampKind = kind;
+  $('sTitle').textContent = `${kind === 'submitted' ? 'Submitted' : 'Reviewed'} · ${task.name}${task.id ? ` (${task.id})` : ''}`;
+  $('sAt').value = localInput(task[kind + 'At'] ? new Date(task[kind + 'At']) : new Date());
+  // an hourly task is submitted with the hours to report; they start as the total hours
+  $('sReportedWrap').hidden = !(kind === 'submitted' && hasHourly(task));
+  $('sReported').value = fmt(task.reportedSecs !== null && task.reportedSecs !== undefined ? task.reportedSecs : taskSecs(task));
+  $('sErr').textContent = '';
+  showReportedHint();
+  dStamp.showModal();
+  $('sAt').focus();
+}
+$('fStamp').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const d = new Date($('sAt').value);
+  if (!$('sAt').value || isNaN(d)) { $('sErr').textContent = 'Pick a date and time.'; return; }
+  const iso = d.toISOString();
+  let reported = null;
+  if (!$('sReportedWrap').hidden) {
+    const raw = $('sReported').value.trim();
+    reported = raw === '' ? taskSecs(stampTask) : parseTime(raw);
+    if (reported === null) { $('sErr').textContent = 'Hours reported must look like 00:00:00.'; return; }
+  }
+  if (reported !== null) stampTask.reportedSecs = reported;
+  if (stampTask[stampKind + 'At'] !== iso) logStamp(stampTask, stampKind, stampTask[stampKind + 'At'] ? 'edited' : 'marked', iso);
+  persist(); render(); dStamp.close();
+});
+
+// submitted / reviewed history
+function openHistory(task) {
+  $('hTitle').textContent = `History · ${task.name}${task.id ? ` (${task.id})` : ''}`;
+  const when = l => Date.parse(l.recordedAt || l.at);
+  const log = (task.log || []).map((l, i) => ({ ...l, i })).sort((a, b) => when(b) - when(a) || b.i - a.i);
+  const word = { marked: 'marked', cleared: 'cleared', edited: 'date changed' };
+  $('hList').innerHTML = log.length
+    ? log.map(l => `<li><span class="k ${l.kind}">${l.kind === 'submitted' ? 'Submitted' : 'Reviewed'}</span><span class="a ${l.action}">${word[l.action]}</span><span class="w">${esc(new Date(l.at).toLocaleString())}${l.recordedAt && Math.abs(Date.parse(l.recordedAt) - Date.parse(l.at)) > 60000 ? `<small>entered ${esc(new Date(l.recordedAt).toLocaleString())}</small>` : ''}</span></li>`).join('')
+    : '<li class="a">No submitted or reviewed events yet.</li>';
+  $('dHist').showModal();
+}
+
+// time inputs: typing 003045 gives 00:30:45; a typed ":" after one digit pads it (1: -> 01:)
+function maskTime(v) {
+  const parts = v.split(':');
+  // a ":" typed after a single digit pads it; otherwise the digits alone decide, so the auto-inserted colons never cut anything
+  if (parts.length > 1 && parts.slice(0, -1).some(p => p.replace(/\D/g, '').length === 1)) {
+    return parts.slice(0, 3).map((p, i, arr) => {
+      const d = p.replace(/\D/g, '').slice(0, 2);
+      return i < arr.length - 1 && d.length === 1 ? '0' + d : d;
+    }).join(':');
+  }
+  const d = v.replace(/\D/g, '').slice(0, 6);
+  return d.match(/.{1,2}/g) ? d.match(/.{1,2}/g).join(':') : '';
+}
+['eStart', 'eEnd', 'eDurIn', 'sReported'].forEach(id => {
+  const el = $(id);
+  el.inputMode = 'numeric';
+  el.addEventListener('input', () => { const m = maskTime(el.value); if (m !== el.value) el.value = m; });
+  el.addEventListener('blur', () => { const secs = parseTime(el.value); if (secs !== null) { el.value = fmt(secs); showDuration(); } });
+});
+
+// entry
+// flat time is mostly under one hour, so the field opens with the hours already typed
+const FLAT_SEED = '00:';
+const dEntry = $('dEntry'), eTask = $('eTask'), eNew = $('eNew'), eErr = $('eErr');
+let editingUid = null;
+// the task list follows the activity type chosen above it; "keep" is the task of the entry being edited
+function fillTasks(selected, keep) {
+  const typeId = $('eType').value;
+  const open = state.tasks.filter(t => (t.typeId === typeId || t.key === keep) && (!t.submittedAt || t.key === keep));
+  eTask.innerHTML = open.map(t => `<option value="${esc(t.key)}">${esc(t.name)}${t.id ? ` · ${esc(t.id)}` : ''}</option>`).join('') + '<option value="__new__">＋ New task…</option>';
+  eTask.value = open.some(t => t.key === selected) ? selected : (open.length ? open[0].key : '__new__');
+  eNew.hidden = eTask.value !== '__new__';
+}
+let entryMode = 'range';
+const selectedType = () => (eTask.value === '__new__'
+  ? state.types.find(x => x.id === $('eType').value)
+  : (t => (t ? typeOf(t) : null))(state.tasks.find(t => t.key === eTask.value)));
+const computeAllowed = () => {
+  const ty = selectedType();
+  if (ty && ty.compute) return true;
+  // an existing flat entry stays editable as flat, but only while it stays on its own task
+  const cur = editingUid && state.entries.find(e => e.uid === editingUid);
+  return !!(cur && cur.compute && cur.taskId === eTask.value);
+};
+function syncMode() {
+  const allowed = computeAllowed();
+  if (!allowed) entryMode = 'range';
+  $('eMode').hidden = !allowed;
+  $('eMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === entryMode));
+  $('eRange').hidden = entryMode === 'flat';
+  $('eFlat').hidden = entryMode !== 'flat';
+  showDuration();
+}
+function showDuration() {
+  if (entryMode === 'flat') {
+    const typed = $('eDurIn').value.trim(), raw = typed === FLAT_SEED || typed === '00' ? '' : typed, secs = parseTime(raw);
+    $('eDur').textContent = !raw ? '' : secs === null ? 'Use the format 00:00:00.' : secs === 0 ? '' : `${hrs(secs)} h · ${fmt(secs)} added flat`;
+    return;
+  }
+  const s = parseTime($('eStart').value), e = parseTime($('eEnd').value);
+  $('eDur').textContent = s === null || e === null ? '' : e < s ? `${hrs(e + 86400 - s)} h · ends the next day` : `${hrs(e - s)} h · ${fmt(e - s)}`;
+}
+// a new entry chains from the last one logged on the same day, otherwise the day starts at 00:00:00
+function startFor(date) {
+  for (let i = state.entries.length - 1; i >= 0; i--) if (state.entries[i].date === date && !state.entries[i].compute) return state.entries[i].end % 86400;
+  return 0;
+}
+let startTouched = false;
+function openEntry(entry) {
+  editingUid = entry ? entry.uid : null;
+  $('eTitle').textContent = entry ? 'Edit entry' : 'New entry';
+  const lastUsed = state.entries.length ? state.tasks.find(t => t.key === state.entries[state.entries.length - 1].taskId) : null;
+  const entryTask = entry ? state.tasks.find(t => t.key === entry.taskId) : null;
+  fillTypes($('eType'), entryTask ? entryTask.typeId : null);
+  fillTasks(entry ? entry.taskId : (lastUsed ? lastUsed.key : null), entry ? entry.taskId : null);
+  $('eNewName').value = $('eNewId').value = '';
+  $('eDate').value = entry ? entry.date : isoDay(new Date());
+  startTouched = !!entry;
+  const flat = !!(entry && entry.compute);
+  $('eStart').value = fmt(entry && !flat ? entry.start : startFor($('eDate').value));
+  $('eEnd').value = entry && !flat ? fmt(entry.end) : '';
+  $('eDurIn').value = flat ? fmt(entry.end - entry.start) : FLAT_SEED;
+  entryMode = flat ? 'flat' : 'range';
+  eErr.textContent = '';
+  syncMode();
+  dEntry.showModal();
+  (flat ? $('eDurIn') : entry ? $('eEnd') : (eTask.value === '__new__' ? $('eNewName') : $('eEnd'))).focus();
+}
+eTask.addEventListener('change', () => { eNew.hidden = eTask.value !== '__new__'; syncMode(); if (!eNew.hidden) $('eNewName').focus(); });
+$('eType').addEventListener('change', () => { fillTasks(null, null); syncMode(); if (eTask.value === '__new__') $('eNewName').focus(); });
+$('eMode').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-mode]');
+  if (!b || !computeAllowed()) return;
+  entryMode = b.dataset.mode; eErr.textContent = '';
+  if (entryMode === 'flat' && !$('eDurIn').value.trim()) $('eDurIn').value = FLAT_SEED;
+  syncMode();
+  const f = entryMode === 'flat' ? $('eDurIn') : $('eEnd');
+  f.focus(); f.setSelectionRange(f.value.length, f.value.length);
+});
+$('eDurIn').addEventListener('input', showDuration);
+['eStart', 'eEnd'].forEach(id => $(id).addEventListener('input', showDuration));
+$('eStart').addEventListener('input', () => { startTouched = true; });
+$('eDate').addEventListener('change', () => {
+  if (editingUid || startTouched) return;
+  $('eStart').value = fmt(startFor($('eDate').value));
+  showDuration();
+});
+
+function submitEntry() {
+  const flat = entryMode === 'flat' && computeAllowed();
+  const start = flat ? 0 : parseTime($('eStart').value), endRaw = parseTime(flat ? $('eDurIn').value : $('eEnd').value);
+  const fail = m => { eErr.textContent = m; return false; };
+  if (!parseDay($('eDate').value)) return fail('Pick a date.');
+  if (flat) {
+    if (endRaw === null) return fail('Compute time must look like 00:00:00.');
+    if (endRaw === 0) return fail('Compute time must be above zero.');
+  } else {
+    if (start === null) return fail('Start must look like 00:00:00.');
+    if (endRaw === null) return fail('End must look like 00:15:30.');
+  }
+  const end = flat ? endRaw : (endRaw < start ? endRaw + 86400 : endRaw);
+  if (!flat && end === start) return fail('Start and end are the same.');
+  let taskId = eTask.value;
+  if (taskId === '__new__') {
+    const name = $('eNewName').value.trim(), id = $('eNewId').value.trim();
+    if (!name) return fail('Give the new task a name.');
+    if (id && state.tasks.some(t => t.id === id)) return fail(`A task with ID ${id} already exists. Pick it from the list.`);
+    const created = newTask(name, id, $('eType').value);
+    state.tasks.push(created);
+    taskId = created.key;
+  }
+  const data = { taskId, date: $('eDate').value, start, end };
+  if (editingUid) {
+    const target = state.entries.find(e => e.uid === editingUid);
+    Object.assign(target, data);
+    if (flat) target.compute = true; else delete target.compute;
+  } else state.entries.push({ uid: uid(), ...data, ...(flat ? { compute: true } : {}) });
+  persist(); render(); dEntry.close();
+  return true;
+}
+$('fEntry').addEventListener('submit', ev => { ev.preventDefault(); submitEntry(); });
+$('bNewEntry').onclick = () => openEntry(null);
+
+// the weeks column: full cards or a slim list (icon, hours, week range)
+side.addEventListener('click', ev => {
+  if (!ev.target.closest('[data-act="toggle-side"]')) return;
+  sideCollapsed = !sideCollapsed;
+  try { localStorage.setItem('hour-sum-week-collapsed', sideCollapsed ? '1' : '0'); } catch (e) {}
+  render();
+});
+
+// activity types: a drawer on the right, opened from the header
+const drawer = $('drawer'), scrim = $('scrim');
+let typeForm = null; // null = list only, { type } = the form is open (type is null for a new one)
+const tierRow = (hours, rate) => `<div class="tier"><span class="tn2">First</span><input class="tHours" type="number" step="any" min="0" placeholder="hours" aria-label="Hours in this tier" value="${esc(hours)}"><span>h at</span><input class="tRate" type="number" step="any" min="0" placeholder="amount" aria-label="Rate for this tier" value="${esc(rate)}"><button type="button" class="x" data-act="del-tier" title="Remove tier" aria-label="Remove tier">×</button></div>`;
+// the reward editor is used by the type form (prefix "y") and by the task dialog (prefix "t")
+function rewardFields(p, reward) {
+  const tiers = reward.hourly, last = tiers[tiers.length - 1];
+  const rows = tiers.slice(0, -1).map((t, i) => tierRow(t.hours, t.rate).replace('>First<', `>${i ? 'Next' : 'First'}<`)).join('');
+  return `<label>Completion reward<input id="${p}Completion" type="number" step="any" min="0" placeholder="none" autocomplete="off" value="${reward.completion ? esc(reward.completion) : ''}"></label>
+    <div class="tiers"><div class="th">Hourly reward</div>
+      <div class="tierlist" id="${p}Tiers">${rows}</div>
+      <div class="rest"><span id="${p}RateLbl">${tiers.length > 1 ? 'Every hour after that, at' : 'Every hour at'}</span><input id="${p}Rate" type="number" step="any" min="0" placeholder="none" autocomplete="off" value="${last ? esc(last.rate) : ''}"></div>
+      <button type="button" class="btn" data-act="add-tier">+ Add a tier</button>
+    </div>`;
+}
+function relabelTiers(p) {
+  const rows = [...$(p + 'Tiers').querySelectorAll('.tier')];
+  rows.forEach((row, i) => { row.querySelector('.tn2').textContent = i ? 'Next' : 'First'; });
+  $(p + 'RateLbl').textContent = rows.length ? 'Every hour after that, at' : 'Every hour at';
+}
+// add or remove a tier row; true when the click was one of those
+function tierAction(b, p) {
+  if (b.dataset.act === 'add-tier') { $(p + 'Tiers').insertAdjacentHTML('beforeend', tierRow('', '')); relabelTiers(p); $(p + 'Tiers').lastElementChild.querySelector('.tHours').focus(); return true; }
+  if (b.dataset.act === 'del-tier') { b.closest('.tier').remove(); relabelTiers(p); return true; }
+  return false;
+}
+// read the editor back: { completion, hourly } or { error }
+function readReward(p) {
+  const amount = raw => { const v = raw.trim(); return v === '' ? 0 : Number(v); };
+  const bad = v => !Number.isFinite(v) || v < 0;
+  const completion = amount($(p + 'Completion').value);
+  const rows = [...$(p + 'Tiers').querySelectorAll('.tier')].map(row => ({ hours: row.querySelector('.tHours').value.trim() === '' ? 0 : Number(row.querySelector('.tHours').value), rate: amount(row.querySelector('.tRate').value) }));
+  const rateRaw = $(p + 'Rate').value.trim(), lastRate = amount(rateRaw);
+  if (bad(completion) || bad(lastRate) || rows.some(t => bad(t.rate))) return { error: 'Rewards must be numbers of 0 or more.' };
+  if (rows.some(t => !Number.isFinite(t.hours) || t.hours <= 0)) return { error: 'Each tier needs hours above 0.' };
+  return { completion, hourly: rows.length || rateRaw !== '' ? cleanTiers([...rows, { hours: null, rate: lastRate }]) : [] };
+}
+// the reward a type pays, in words
+function rewardText(ty) {
+  const bits = [];
+  if (ty.completion > 0) bits.push(`${money(ty.completion)} on completion`);
+  if (ty.hourly.length) {
+    const last = ty.hourly[ty.hourly.length - 1];
+    bits.push([...ty.hourly.slice(0, -1).map((t, i) => `${i ? 'next' : 'first'} ${t.hours} h at ${money(t.rate)}`), `${ty.hourly.length > 1 ? 'then ' : ''}${money(last.rate)}/h`].join(', '));
+  }
+  return bits.join(' · ');
+}
+function renderDrawer() {
+  const used = new Map(state.types.map(ty => [ty.id, 0]));
+  state.tasks.forEach(t => used.set(typeOf(t).id, used.get(typeOf(t).id) + 1));
+  const ty = typeForm && typeForm.type;
+  drawer.innerHTML = `<div class="dh"><h2>Activity types</h2><button class="x" data-act="close-drawer" title="Close" aria-label="Close">×</button></div>
+    <p class="dsub">Each task picks one type. The max sets the hour limit of its tasks.</p>
+    <div class="dbody">
+      ${typeForm ? `<form id="fType" novalidate><h3>${ty ? 'Edit activity type' : 'New activity type'}</h3>
+        <div class="two">
+          <label>Name<input id="yName" placeholder="Development" autocomplete="off" value="${ty ? esc(ty.name) : ''}"></label>
+          <label>Max hours per task<input id="yMax" type="number" step="any" min="0" placeholder="6" autocomplete="off" value="${ty ? esc(ty.max) : ''}"></label>
+        </div>
+        ${rewardFields('y', ty ? rewardOf(ty) : { completion: 0, hourly: [] })}
+        <label class="chk"><input type="checkbox" id="yCompute" ${ty && ty.compute ? 'checked' : ''}><span>Allow compute time<small>Tasks of this type can also take a flat amount of hours and minutes, with no start or end.</small></span></label>
+        <div class="err" id="yErr"></div>
+        <div class="btns"><button type="button" class="btn" data-act="cancel-type">Cancel</button><button type="submit" class="btn primary">Save</button></div>
+      </form>` : ''}
+      <ul class="tl">${state.types.map((x, i, all) => `<li><span class="tn">${esc(x.name)}${i === 0 ? ' <span class="pill mute">default</span>' : ''}${x.compute ? ' <span class="pill" title="Allows flat compute time">compute</span>' : ''}</span>
+        <span class="tmx">max ${fmtH(x.max)} · ${used.get(x.id)} task${used.get(x.id) === 1 ? '' : 's'}</span>${rewardText(x) ? `<span class="trw">${esc(rewardText(x))}</span>` : ''}
+        <span class="ta"><button class="x mv" data-act="move-up" data-type="${esc(x.id)}" title="Move up" aria-label="Move ${esc(x.name)} up" ${i === 0 ? 'disabled' : ''}>↑</button><button class="x mv" data-act="move-down" data-type="${esc(x.id)}" title="Move down" aria-label="Move ${esc(x.name)} down" ${i === all.length - 1 ? 'disabled' : ''}>↓</button><button class="x ed" data-act="edit-type" data-type="${esc(x.id)}" title="Edit" aria-label="Edit ${esc(x.name)}">✎</button><button class="x" data-act="del-type" data-type="${esc(x.id)}" title="Delete" aria-label="Delete ${esc(x.name)}">×</button></span></li>`).join('')}</ul>
+    </div>
+    <div class="foot"><button class="btn primary" data-act="add-type">+ Add activity type</button></div>`;
+  if (typeForm) $('yName').focus();
+}
+function openDrawer() {
+  renderDrawer();
+  drawer.classList.add('open'); scrim.classList.add('open');
+  drawer.setAttribute('aria-hidden', 'false'); $('bTypes').setAttribute('aria-expanded', 'true');
+  const first = drawer.querySelector('[data-act="close-drawer"]');
+  if (first && !typeForm) first.focus();
+}
+function closeDrawer() {
+  typeForm = null;
+  drawer.classList.remove('open'); scrim.classList.remove('open');
+  drawer.setAttribute('aria-hidden', 'true'); $('bTypes').setAttribute('aria-expanded', 'false');
+  renderDrawer();
+  $('bTypes').focus();
+}
+$('bTypes').onclick = () => (drawer.classList.contains('open') ? closeDrawer() : openDrawer());
+scrim.addEventListener('click', closeDrawer);
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && drawer.classList.contains('open') && !document.querySelector('dialog[open]')) closeDrawer();
+});
+function moveType(ty, delta) {
+  const i = state.types.indexOf(ty), j = i + delta;
+  if (i < 0 || j < 0 || j >= state.types.length) return;
+  state.types.splice(i, 1); state.types.splice(j, 0, ty);
+  persist(); render();
+  const again = drawer.querySelector(`[data-act="${delta < 0 ? 'move-up' : 'move-down'}"][data-type="${ty.id}"]`);
+  if (again && !again.disabled) again.focus();
+}
+function deleteType(ty) {
+  const used = state.tasks.filter(t => t.typeId === ty.id).length;
+  if (used) return toast(`${ty.name} is used by ${used} task${used === 1 ? '' : 's'}. Change those tasks first.`);
+  if (state.types.length < 2) return toast('Keep at least one activity type.');
+  withUndo(`Deleted ${ty.name}`, () => { state.types = state.types.filter(x => x !== ty); });
+}
+drawer.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]');
+  if (!b) return;
+  const ty = state.types.find(x => x.id === b.dataset.type);
+  if (tierAction(b, 'y')) return;
+  if (b.dataset.act === 'close-drawer') closeDrawer();
+  else if (b.dataset.act === 'add-type') { typeForm = { type: null }; renderDrawer(); }
+  else if (b.dataset.act === 'edit-type' && ty) { typeForm = { type: ty }; renderDrawer(); }
+  else if (b.dataset.act === 'cancel-type') { typeForm = null; renderDrawer(); }
+  else if (b.dataset.act === 'del-type' && ty) deleteType(ty);
+  else if ((b.dataset.act === 'move-up' || b.dataset.act === 'move-down') && ty) moveType(ty, b.dataset.act === 'move-up' ? -1 : 1);
+});
+drawer.addEventListener('submit', ev => {
+  ev.preventDefault();
+  const editing = typeForm && typeForm.type;
+  const name = $('yName').value.trim(), max = Number($('yMax').value);
+  const fail = m => { $('yErr').textContent = m; };
+  if (!name) return fail('A name is required.');
+  if (!$('yMax').value.trim() || !Number.isFinite(max) || max <= 0) return fail('Max must be a number of hours above 0.');
+  if (state.types.some(x => x !== editing && x.name.toLowerCase() === name.toLowerCase())) return fail('A type with this name already exists.');
+  const compute = $('yCompute').checked;
+  const reward = readReward('y');
+  if (reward.error) return fail(reward.error);
+  if (editing) { editing.name = name; editing.max = max; editing.compute = compute; editing.completion = reward.completion; editing.hourly = reward.hourly; }
+  else state.types.push({ id: uid(), name, max, compute, completion: reward.completion, hourly: reward.hourly });
+  typeForm = null;
+  persist(); render();
+});
+const fillTypes = (sel, id) => {
+  sel.innerHTML = state.types.map(ty => `<option value="${esc(ty.id)}">${esc(ty.name)} · max ${fmtH(ty.max)}</option>`).join('');
+  sel.value = state.types.some(x => x.id === id) ? id : state.types[0].id;
+};
+const defaultTypeId = () => state.types[0].id;
+
+// task
+const dTask = $('dTask');
+let editingTask = null;
+function openTask(task) {
+  editingTask = task || null;
+  $('tTitle').textContent = task ? 'Edit task' : 'New task';
+  $('tName').value = task ? task.name : '';
+  $('tId').value = task ? task.id : '';
+  fillTypes($('tType'), task ? task.typeId : defaultTypeId());
+  // the editor shows the reward of this task; a new task starts from the template of its type
+  $('tReward').innerHTML = rewardFields('t', task ? task.reward : rewardOf(state.types.find(x => x.id === $('tType').value) || state.types[0]));
+  $('tErr').textContent = '';
+  dTask.showModal();
+  $('tName').focus();
+}
+const loadTemplate = () => { $('tReward').innerHTML = rewardFields('t', rewardOf(state.types.find(x => x.id === $('tType').value) || state.types[0])); };
+$('tType').addEventListener('change', loadTemplate);
+dTask.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]');
+  if (!b) return;
+  if (b.dataset.act === 'reset-reward') loadTemplate(); else tierAction(b, 't');
+});
+$('fTask').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const name = $('tName').value.trim(), id = $('tId').value.trim();
+  if (!name) { $('tErr').textContent = 'A name is required.'; return; }
+  if (id && state.tasks.some(t => t.id === id && t !== editingTask)) { $('tErr').textContent = `A task with ID ${id} already exists.`; return; }
+  const typeId = $('tType').value;
+  const reward = readReward('t');
+  if (reward.error) { $('tErr').textContent = reward.error; return; }
+  if (editingTask) {
+    if (typeId !== editingTask.typeId) editingTask.reportedSecs = null;
+    editingTask.name = name; editingTask.id = id; editingTask.typeId = typeId;
+    editingTask.reward = { completion: reward.completion, hourly: reward.hourly };
+  } else {
+    const t = newTask(name, id, typeId);
+    t.reward = { completion: reward.completion, hourly: reward.hourly };
+    state.tasks.push(t);
+  }
+  persist(); render(); dTask.close();
+});
+
+
+// import
+const dImport = $('dImport');
+$('bImport').onclick = () => { $('iText').value = ''; $('iErr').textContent = ''; dImport.showModal(); $('iText').focus(); };
+$('iPick').onclick = () => $('iFile').click();
+$('iFile').addEventListener('change', async () => {
+  const f = $('iFile').files[0];
+  if (f) $('iText').value = await f.text();
+  $('iFile').value = '';
+});
+$('fImport').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const text = $('iText').value.trim();
+  if (!text) { $('iErr').textContent = 'Nothing to import.'; return; }
+  let incoming, ignored = 0;
+  if (text.startsWith('{')) {
+    let json;
+    try { json = JSON.parse(text); } catch (e) { $('iErr').textContent = 'That looks like JSON but it does not parse.'; return; }
+    incoming = Array.isArray(json.tasks) && Array.isArray(json.entries) ? json
+      : typeof json.current === 'string' ? parseLegacy(json.current) : null;
+    if (!incoming) { $('iErr').textContent = 'Unrecognised JSON: expected tasks and entries.'; return; }
+    ignored = incoming.ignored || 0;
+  } else {
+    incoming = parseLegacy(text);
+    ignored = incoming.ignored;
+  }
+  const prev = JSON.stringify(state);
+  const r = merge(incoming);
+  if (!r.addedEntries && !r.addedTasks && !r.addedLog && !r.addedTypes) { $('iErr').textContent = r.skipped ? 'Everything in there is already imported.' : 'No entries found in that text.'; return; }
+  persist(); render(); dImport.close();
+  toast(`Imported ${r.addedEntries} entr${r.addedEntries === 1 ? 'y' : 'ies'}, ${r.addedTasks} new task${r.addedTasks === 1 ? '' : 's'}`
+    + (r.addedTypes ? `, ${r.addedTypes} new activity type${r.addedTypes === 1 ? '' : 's'}` : '') + (r.addedLog ? `, ${r.addedLog} history event${r.addedLog === 1 ? '' : 's'}` : '') + (r.skipped ? `, ${r.skipped} duplicate${r.skipped === 1 ? '' : 's'} skipped` : '') + (ignored ? `, ${ignored} line${ignored === 1 ? '' : 's'} not understood` : ''),
+  () => { state = clean(JSON.parse(prev)); persist(); render(); });
+});
+
+// save as JSON
+
+
+// save as JSON
+$('bSave').onclick = async () => {
+  const json = JSON.stringify({ app: 'hour-sum', version: 3, exportedAt: new Date().toISOString(), types: state.types, tasks: state.tasks, entries: state.entries }, null, 2);
+  const name = `hour-sum-${isoDay(new Date())}.json`;
+  try {
+    if (window.showSaveFilePicker) {
+      const f = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] });
+      const w = await f.createWritable(); await w.write(json); await w.close();
+      return;
+    }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+render();
+</script>
+</body>
+</html>
