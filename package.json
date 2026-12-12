@@ -2,6 +2,7 @@
   "name": "hour-sum",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "A private, offline time tracker in one HTML file: entries, weekly summaries, limits and rewards.",
   "homepage": "https://lurian.github.io/hour-sum/",
   "repository": {

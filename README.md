@@ -53,3 +53,7 @@ node scripts/screenshots.js   # regenerate the pictures in docs/img
 ```
 
 See the [development guide](docs/development.md) for details.
+
+## Licence
+
+[MIT](LICENSE)
